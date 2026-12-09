@@ -1,53 +1,107 @@
-# Pinky Panel ♥
+<div align="center">
 
-Un pannello rosa per gestire i tuoi server Minecraft **dal telefono**. Si installa con un comando su un VPS Debian o Ubuntu, non ha dipendenze oltre a Python 3 e ha anche un'app Android.
+<img src="docs/banner.png" alt="Pinky Panel" width="100%">
 
-*A pink, phone-first control panel for Minecraft servers. One-command install on Debian/Ubuntu, no dependencies beyond Python 3, plus an Android app. The interface is in Italian. [English summary below](#english).*
+<br>
 
-## Cosa fa
+[![Release](https://img.shields.io/github/v/release/gigaastral/pinky-panel?style=for-the-badge&color=ff4f9a&labelColor=3b0d27&logo=github&logoColor=ffd6e8)](https://github.com/gigaastral/pinky-panel/releases)
+[![License: MIT](https://img.shields.io/badge/license-MIT-ff7eb6?style=for-the-badge&labelColor=3b0d27)](LICENSE)
+[![Python](https://img.shields.io/badge/python-3.8%2B-ff9ec9?style=for-the-badge&labelColor=3b0d27&logo=python&logoColor=ffd6e8)](#-requirements)
+[![Android](https://img.shields.io/badge/android-10%2B-ffb3d6?style=for-the-badge&labelColor=3b0d27&logo=android&logoColor=ffd6e8)](#-android-app)
+[![Dependencies](https://img.shields.io/badge/dependencies-zero-ffc9e3?style=for-the-badge&labelColor=3b0d27)](#-under-the-hood)
 
-- **Più server sulla stessa macchina**, ognuno con la sua porta, la sua memoria e la sua versione di Java.
-- **Crea un server in un tocco**: Paper, Vanilla, Fabric o Purpur, in qualsiasi versione. Il pannello scarica il file giusto dalle fonti ufficiali e sceglie la versione di Java adatta. Puoi anche **importare** una cartella che hai già.
-- **Console dal vivo**: vedi l'output del server mentre scrivi i comandi, con ricerca e filtro "solo chat".
-- **Giocatori**: chi è online, espelli, banna, rendi operatore, cambia modalità di gioco, whitelist.
-- **File**: sfoglia, modifica i file di configurazione, carica plugin e mod, scarica, rinomina, elimina, estrai archivi .zip.
-- **Backup**: con un tocco o pianificati, anche a server acceso. Si scaricano e si ripristinano dal pannello.
-- **Pianificazioni**: riavvii, backup, accensioni e comandi a orari fissi o ogni tot ore, con avviso ai giocatori.
-- **Utenti con permessi**: dai agli amici accesso solo a certi server e solo a certe cose (accendere, console, file…).
-- **Statistiche**: CPU, memoria e giocatori di ogni server, con grafici delle ultime 24 ore.
-- **Registro attività**: chi ha fatto cosa e quando.
-- **Impostazioni facili**: difficoltà, modalità, whitelist, PvP, memoria, avvio automatico, riavvio dopo un crash.
+**A pink, pixel-art control panel for Minecraft servers that actually feels good on a phone.**<br>
+Create servers in one tap, watch the live console, manage files, backups, schedules and friends —<br>
+all from a single `curl | bash` on any Debian or Ubuntu VPS. 🌸
 
-I server girano come servizi di sistema: restano accesi anche se il pannello si riavvia o si aggiorna, e ripartono da soli quando riavvii la macchina.
+[**Install**](#-install-in-one-command) · [**Try the demo**](#-try-it-locally) · [**Android app**](#-android-app) · [**Features**](#-features) · [**FAQ**](#-faq)
 
-## Installazione
+<br>
 
-Su un VPS con Debian 11+ o Ubuntu 22.04+, come root:
+<img src="docs/showcase.png" alt="Pinky Panel on a phone: home, live console and new-server wizard" width="100%">
+
+</div>
+
+<br>
+
+## 💗 Why Pinky Panel?
+
+Most Minecraft panels are built for a desktop browser and a sysadmin. Pinky Panel is built for the moment your friend texts *"server's down??"* while you're on the bus.
+
+<table>
+<tr>
+<td width="33%" valign="top">
+
+### 📱 Phone first
+Big tap targets, a bottom hotbar, light & dark themes, installable as an app (PWA) — plus a native Android app.
+
+</td>
+<td width="33%" valign="top">
+
+### 🪶 Tiny & dependency-free
+Pure Python standard library and vanilla JS. No Docker, no database, no Node, no build step.
+
+</td>
+<td width="33%" valign="top">
+
+### 🛡️ Solid underneath
+Every server is a real `systemd` service: it survives panel restarts and updates, and boots with your machine.
+
+</td>
+</tr>
+</table>
+
+## ✨ Features
+
+| | Feature | What you get |
+|:-:|---|---|
+| 🧱 | **Multiple servers** | Run as many servers as your machine can handle, each with its own port, memory and Java version. |
+| ⚡ | **One-tap creation** | Pick **Paper**, **Vanilla**, **Fabric** or **Purpur** and any version. Pinky downloads the jar from the official source and picks (or installs) the right Java for you. |
+| 📦 | **Import** | Already have a server folder? Import it in seconds — the installer even finds existing servers for you. |
+| 🖥️ | **Live console** | Output streams as it happens. Search it, filter to *chat & joins only*, and use quick-command chips. |
+| 👥 | **Players** | See who's online, kick, ban, op, change game mode, manage the whitelist. |
+| 📁 | **File manager** | Browse, edit configs in-browser, upload plugins & mods, download, rename, delete, unzip archives. |
+| 💾 | **Backups** | One tap or scheduled, safe even while the server is running (`save-off` → zip → `save-on`). Download or restore anytime; old ones are pruned automatically. |
+| ⏰ | **Schedules** | Restarts, backups, start/stop and custom commands — daily at a time or every *N* hours, with an in-game countdown for players. |
+| 🔐 | **Users & permissions** | Give friends access to only *some* servers and only *some* powers: power, console, players, files, backups, schedules, settings. |
+| 📈 | **Stats** | CPU, RAM and player-count charts for every server and for the whole machine, over the last 24 hours. |
+| 📜 | **Audit log** | Who did what, and when. |
+| ⚙️ | **Easy settings** | Difficulty, game mode, PvP, whitelist, MOTD, memory, auto-start, restart-on-crash — no YAML required. |
+
+## 🚀 Install in one command
+
+On a fresh **Debian 11+** or **Ubuntu 22.04+** VPS, as root:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/gigaastral/pinky-panel/main/install.sh | sudo bash
 ```
 
-L'installer:
+The installer is friendly and asks before doing anything big. It will:
 
-1. installa Python e Java 21 se mancano;
-2. ti fa creare l'utente amministratore;
-3. trova i server Minecraft già presenti e ti chiede se aggiungerli;
-4. se vuoi, attiva HTTPS con [Caddy](https://caddyserver.com): con il tuo dominio oppure con un indirizzo gratuito del tipo `1-2-3-4.sslip.io`.
+1. 🐍 install Python and Java 21 if they're missing;
+2. 👑 create your admin account;
+3. 🔎 look for Minecraft servers already on the machine and offer to import them;
+4. 🔒 optionally set up **HTTPS** with [Caddy](https://caddyserver.com) — on your own domain, or on a free `1-2-3-4.sslip.io` address if you don't have one;
+5. 🎉 print the address to open.
 
-Alla fine ti scrive l'indirizzo da aprire. Ricordati di aprire nel firewall del tuo hosting le porte **80 e 443** (o la **8765** senza HTTPS) e le porte dei server Minecraft (**25565** in su).
+> [!IMPORTANT]
+> Open these ports in your hosting provider's firewall: **80** and **443** (or **8765** without HTTPS), plus your Minecraft ports (**25565** and up).
 
-**Aggiornare:** rilancia lo stesso comando. Server, utenti, backup e impostazioni restano come sono.
+**Updating** is the same command again. Your servers, users, backups and settings are left untouched. Upgrading from Pinky Panel 1 is automatic too: it keeps your password and moves your server over.
 
-## App Android
+## 📲 Android app
 
-Scarica `PinkyPanel.apk` dalla pagina [Releases](https://github.com/gigaastral/pinky-panel/releases), aprilo sul telefono e consenti l'installazione. Al primo avvio scrivi l'indirizzo del tuo pannello. L'app supporta il caricamento e lo scaricamento dei file e segue il tema chiaro o scuro del telefono.
+<img src="docs/icon.png" align="right" width="96" alt="App icon">
 
-Su iPhone, o se preferisci il browser: apri il pannello e usa «Aggiungi alla schermata Home».
+Grab **`PinkyPanel.apk`** from the [latest release](https://github.com/gigaastral/pinky-panel/releases/latest), open it on your phone and allow the install. On first launch, type your panel's address — that's it.
 
-## Provarlo sul computer
+The app supports file uploads and downloads, follows your system's light/dark theme and handles Android's predictive back gesture.
 
-Non serve un server Linux: la modalità demo usa server finti.
+On **iPhone**, or if you prefer the browser, open the panel and tap **Share → Add to Home Screen**.
+
+## 🧸 Try it locally
+
+No Linux server needed — demo mode simulates a couple of servers, players included:
 
 ```bash
 git clone https://github.com/gigaastral/pinky-panel
@@ -55,52 +109,113 @@ cd pinky-panel
 python3 panel/pinky.py --demo
 ```
 
-Apri http://127.0.0.1:8765 ed entra con **admin** / **demo**, oppure **amico** / **demo** per vedere un utente con pochi permessi.
+Open <http://127.0.0.1:8765> and log in with **`admin` / `demo`** — or **`amico` / `demo`** to see what a friend with limited permissions sees.
 
-## Sicurezza
+## 🖼️ Gallery
 
-- Le password sono salvate con PBKDF2. Dopo 5 tentativi sbagliati l'accesso si blocca per 5 minuti.
-- Usa HTTPS se il pannello è raggiungibile da internet.
-- Il pannello gira come root perché deve gestire i servizi. I server Minecraft girano invece con l'utente `pinky`, senza privilegi.
-- I permessi **File** e **Impostazioni** permettono di eseguire codice sul server: plugin, mod, argomenti di Java. Dalli solo a persone di cui ti fidi.
+<div align="center">
+<table>
+<tr>
+<td align="center"><img src="docs/screens/server.png" width="200"><br><sub><b>Server overview</b></sub></td>
+<td align="center"><img src="docs/screens/players.png" width="200"><br><sub><b>Players</b></sub></td>
+<td align="center"><img src="docs/screens/files.png" width="200"><br><sub><b>File manager</b></sub></td>
+<td align="center"><img src="docs/screens/tasks.png" width="200"><br><sub><b>Schedules</b></sub></td>
+</tr>
+</table>
+</div>
 
-## Come è fatto
+## 🔒 Security
+
+- Passwords are hashed with **PBKDF2**; 5 wrong attempts lock the login for 5 minutes.
+- Sessions are signed, `HttpOnly`, `SameSite=Strict` cookies, and every API call needs a custom header (CSRF protection). "Log out everywhere" invalidates all sessions at once.
+- A strict Content-Security-Policy is sent on every page.
+- The panel runs as root because it manages system services; **Minecraft servers run as the unprivileged `pinky` user**.
+- File access is locked to each server's own folder.
+
+> [!WARNING]
+> The **Files** and **Settings** permissions can run code on your machine (plugins, mods, Java arguments). Only give them to people you trust — and always use HTTPS when the panel is reachable from the internet.
+
+## 🧁 Under the hood
 
 ```
-panel/    il pannello in Python (solo libreria standard)
-  pinky.py      avvio e comandi da terminale
-  servers.py    servizi systemd, console, statistiche
-  create.py     download di Paper, Vanilla, Fabric e Purpur, Java
-  backups.py    backup .zip
-  files.py      gestione file
-  scheduler.py  pianificazioni
-  auth.py       utenti, sessioni e permessi
-  web.py        API e file dell'app
-web/      l'interfaccia (HTML, CSS e JavaScript senza framework)
-android/  l'app Android (Java, si compila senza Gradle con build.sh)
+panel/            the backend — Python standard library only
+├── pinky.py      entry point & command-line tools
+├── servers.py    systemd services, console, stats
+├── create.py     Paper / Vanilla / Fabric / Purpur downloads, Java management
+├── backups.py    zip backups & restore
+├── files.py      sandboxed file manager
+├── scheduler.py  scheduled tasks
+├── auth.py       users, sessions, permissions, audit log
+└── web.py        HTTP API & static files
+web/              the UI — HTML, CSS and vanilla JS, no framework
+android/          the Android app — Java, built without Gradle
+install.sh        the installer / updater
 ```
 
-Dati in `/var/lib/pinky`: `servers/` per i server nuovi, `backups/`, `meta/` per console e script di avvio. Ogni server è il servizio `pinky-srv-<id>`, il pannello è `pinky-panel`.
+<details>
+<summary><b>How does the live console work without RCON?</b></summary>
+<br>
 
-Comandi utili:
+Each server runs as `pinky-srv-<id>.service`. Its launch script holds a named pipe open as Java's stdin, so the panel can type commands into the real console; stdout goes to a log file the UI streams by byte offset. Server status comes from the standard Minecraft *Server List Ping*, so no RCON password is ever needed.
+</details>
+
+<details>
+<summary><b>Where is my data?</b></summary>
+<br>
+
+Everything lives in `/var/lib/pinky`: `servers/` for servers created by the panel, `backups/`, `meta/` for console logs and launch scripts, plus `users.json`, `servers.json` and `config.json`. Imported servers stay where they were.
+</details>
+
+<details>
+<summary><b>Handy commands</b></summary>
+<br>
 
 ```bash
-journalctl -u pinky-panel -f                                      # log del pannello
-sudo PINKY_DATA=/var/lib/pinky python3 /opt/pinky-panel/panel/pinky.py add-admin NOME   # password dimenticata
+journalctl -u pinky-panel -f                        # panel logs
+systemctl status 'pinky-srv-*'                      # all Minecraft servers
+sudo PINKY_DATA=/var/lib/pinky python3 /opt/pinky-panel/panel/pinky.py add-admin NAME   # forgot your password?
 ```
+</details>
 
-**Disinstallare:** `systemctl disable --now pinky-panel 'pinky-srv-*'`, poi cancella `/opt/pinky-panel`, `/etc/systemd/system/pinky-*` e, se non ti servono più server e backup, `/var/lib/pinky`.
+<details>
+<summary><b>Uninstalling</b></summary>
+<br>
 
-## Contribuire
+```bash
+systemctl disable --now pinky-panel 'pinky-srv-*'
+rm -rf /opt/pinky-panel /etc/systemd/system/pinky-*
+# only if you don't need your servers and backups anymore:
+rm -rf /var/lib/pinky
+```
+</details>
 
-Le segnalazioni e le pull request sono benvenute. Per l'app Android: `bash android/build.sh` (serve l'SDK Android). Ogni tag `v*` compila l'APK e lo pubblica nelle Releases.
+## 📋 Requirements
 
-## English
+| | |
+|---|---|
+| **OS** | Debian 11+ or Ubuntu 22.04+ with systemd (other distros work if you install Python & Java yourself) |
+| **Python** | 3.8 or newer (installed automatically) |
+| **Java** | Installed automatically per Minecraft version: 17, 21 or 25 |
+| **RAM** | Whatever your Minecraft servers need — the panel itself is tiny |
 
-Pinky Panel is a lightweight, phone-first web panel for running Minecraft servers on a Linux VPS. It is inspired by panels such as Crafty Controller, but takes a much smaller approach: pure Python standard library, systemd services and a single-page UI.
+## ❓ FAQ
 
-Features: multiple servers; one-tap creation of Paper, Vanilla, Fabric or Purpur with automatic Java selection; live console; player management; file manager with editor and uploads; backups and restore; scheduled tasks; multiple users with per-server permissions; per-server CPU, RAM and player stats; audit log. Install with the `curl … | sudo bash` command above, or try it locally with `python3 panel/pinky.py --demo` (login `admin` / `demo`). The UI is currently Italian only; translations are welcome.
+**Is the interface in English?** — Not yet: the UI is currently in Italian 🇮🇹. Translations are very welcome!
 
-## Licenza
+**Can I use it next to another panel?** — Yes, as long as they don't manage the same server folder.
 
-[MIT](LICENSE). Minecraft è un marchio di Mojang. Questo progetto non è affiliato né approvato da Mojang o Microsoft.
+**Does it work with modpacks?** — Import the modpack's server folder and choose *script* launch mode if it ships its own `run.sh`.
+
+**Does it support Bedrock?** — No, Java Edition only (Geyser works as a plugin, though).
+
+## 🤝 Contributing
+
+Issues and pull requests are welcome! Run the demo with `python3 panel/pinky.py --demo` while hacking on the UI. To build the Android app locally: `bash android/build.sh` (needs the Android SDK). Every `v*` tag builds the APK on GitHub Actions and attaches it to the release.
+
+## 💌 License
+
+[MIT](LICENSE) © gigaastral
+
+<sub>Minecraft is a trademark of Mojang AB. Pinky Panel is not affiliated with or endorsed by Mojang or Microsoft.</sub>
+
+<div align="center"><br>Made with 💗 and a lot of pink</div>

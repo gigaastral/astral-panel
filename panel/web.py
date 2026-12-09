@@ -120,6 +120,8 @@ class Handler(BaseHTTPRequestHandler):
             k, _, v = part.strip().partition("=")
             if k == "pinky":
                 return auth.user_from_token(v)
+        if store.DEMO and os.environ.get("PINKY_DEMO_AUTOLOGIN"):
+            return "admin"  # solo per gli screenshot della demo
         return None
 
     def json_body(self):
