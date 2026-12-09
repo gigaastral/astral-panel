@@ -12,7 +12,7 @@
 
 **A pixel-art control panel for Minecraft servers that actually feels good on a phone.**<br>
 Create servers in one tap, watch the live console, manage files, backups, schedules and friends —<br>
-all from a single `curl | bash` on any Debian or Ubuntu VPS. ✨
+all from a single `curl | bash` on any Debian, Ubuntu or Arch machine. ✨
 
 [**Install**](#-install-in-one-command) · [**Try the demo**](#-try-it-locally) · [**Android app**](#-android-app) · [**Features**](#-features) · [**FAQ**](#-faq)
 
@@ -79,7 +79,7 @@ Astral Panel comes in red, but you can pick another colour from **My account ›
 
 ## 🚀 Install in one command
 
-On a fresh **Debian 11+** or **Ubuntu 22.04+** VPS, as root:
+On a fresh **Debian 11+**, **Ubuntu 22.04+** or **Arch-based** (Arch, CachyOS, Manjaro…) machine, as root:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/gigaastral/astral-panel/main/install.sh | sudo bash
@@ -202,7 +202,7 @@ rm -rf /var/lib/astral
 
 | | |
 |---|---|
-| **OS** | Debian 11+ or Ubuntu 22.04+ with systemd (other distros work if you install Python & Java yourself) |
+| **OS** | Debian 11+, Ubuntu 22.04+ or Arch-based, with systemd (other distros work if you install Python & Java yourself) |
 | **Python** | 3.8 or newer (installed automatically) |
 | **Java** | Installed automatically per Minecraft version: 17, 21 or 25 |
 | **RAM** | Whatever your Minecraft servers need — the panel itself is tiny |

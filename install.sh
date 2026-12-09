@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Astral Panel: installa o aggiorna il pannello su Debian/Ubuntu.
+# Astral Panel: installa o aggiorna il pannello su Debian/Ubuntu o Arch (CachyOS, Manjaro…).
 #   curl -fsSL https://raw.githubusercontent.com/gigaastral/astral-panel/main/install.sh | sudo bash
 # Rilanciarlo aggiorna il pannello senza toccare server, utenti e backup.
 # Se trova Pinky Panel (il nome di prima) lo trasforma in Astral Panel.
@@ -19,7 +19,7 @@ ask(){ local a; read -r -p "$(printf "${P}?${N} %s [%s]: " "$1" "$2")" a </dev/t
 ok(){ case "$(ask "$1" "${2:-S}")" in [sSyY]*) return 0;; *) return 1;; esac; }
 
 [ "$(id -u)" = 0 ] || die "Va eseguito come root:  sudo bash install.sh"
-command -v systemctl >/dev/null || die "Serve un sistema con systemd (Debian, Ubuntu…)"
+command -v systemctl >/dev/null || die "Serve un sistema con systemd (Debian, Ubuntu, Arch…)"
 printf "\n${P}${B}  Astral Panel ✦${N}\n\n"
 
 # ---------- 1. pacchetti ----------
@@ -32,8 +32,18 @@ if command -v apt-get >/dev/null; then
     say "Installo Java 21 (altre versioni le puoi aggiungere dal pannello)…"
     apt-get update -qq; apt-get install -y -qq openjdk-21-jre-headless >/dev/null || warn "Java non installato: aggiungilo dal pannello"
   fi
+elif command -v pacman >/dev/null; then
+  # Arch e derivate: prima senza aggiornare tutto, se fallisce (database vecchio) con -Syu
+  pac(){ pacman -S --needed --noconfirm "$@" >/dev/null 2>&1 || pacman -Syu --needed --noconfirm "$@" >/dev/null; }
+  need=""
+  for c in python3 curl tar ss; do command -v $c >/dev/null || need=1; done
+  if [ -n "$need" ]; then say "Installo i pacchetti di base…"; pac python curl tar iproute2; fi
+  if ! ls /usr/lib/jvm/*/bin/java >/dev/null 2>&1; then
+    say "Installo Java 21 (altre versioni le puoi aggiungere dal pannello)…"
+    pac jre21-openjdk-headless || warn "Java non installato: aggiungilo dal pannello"
+  fi
 else
-  warn "Non è Debian/Ubuntu: installa a mano python3 e Java se mancano."
+  warn "Non è Debian/Ubuntu né Arch: installa a mano python3 e Java se mancano."
 fi
 python3 -c 'import sys; sys.exit(sys.version_info < (3, 8))' || die "Serve Python 3.8 o più recente"
 
@@ -182,12 +192,16 @@ PY
       warn "Le porte 80/443 sono usate da un altro programma: salto HTTPS"
     else
       say "Installo Caddy (certificato HTTPS automatico)…"
-      apt-get update -qq
-      if ! apt-get install -y -qq caddy >/dev/null 2>&1; then
-        apt-get install -y -qq debian-keyring debian-archive-keyring apt-transport-https gnupg >/dev/null
-        curl -1sLf https://dl.cloudsmith.io/public/caddy/stable/gpg.key | gpg --dearmor --yes -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
-        curl -1sLf https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt > /etc/apt/sources.list.d/caddy-stable.list
-        apt-get update -qq; apt-get install -y -qq caddy >/dev/null
+      if command -v pacman >/dev/null; then
+        pac caddy
+      else
+        apt-get update -qq
+        if ! apt-get install -y -qq caddy >/dev/null 2>&1; then
+          apt-get install -y -qq debian-keyring debian-archive-keyring apt-transport-https gnupg >/dev/null
+          curl -1sLf https://dl.cloudsmith.io/public/caddy/stable/gpg.key | gpg --dearmor --yes -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
+          curl -1sLf https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt > /etc/apt/sources.list.d/caddy-stable.list
+          apt-get update -qq; apt-get install -y -qq caddy >/dev/null
+        fi
       fi
       [ -f /etc/caddy/Caddyfile ] && cp /etc/caddy/Caddyfile /etc/caddy/Caddyfile.bak-astral
       printf '%s {\n\treverse_proxy 127.0.0.1:%s\n}\n' "$DOM" "$PORT" > /etc/caddy/Caddyfile

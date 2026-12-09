@@ -115,6 +115,19 @@ def pick_java(major):
 
 def install_java(job, major):
     job.step(10, f"Installo Java {major}…")
+    if shutil.which("pacman") and not shutil.which("apt-get"):
+        # Arch ha jre8/11/17/21-openjdk-headless; l'ultima versione si chiama jre-openjdk-headless
+        for pkg in (f"jre{major}-openjdk-headless", "jre-openjdk-headless"):
+            r = subprocess.run(["pacman", "-S", "--needed", "--noconfirm", pkg], capture_output=True, text=True, timeout=1200)
+            if r.returncode:  # database dei pacchetti vecchio: aggiorna e riprova
+                r = subprocess.run(["pacman", "-Syu", "--needed", "--noconfirm", pkg],
+                                   capture_output=True, text=True, timeout=1800)
+            if not r.returncode and pick_java(major):
+                break
+        if r.returncode:
+            raise RuntimeError(f"Java {major} non disponibile con pacman su questo sistema: {(r.stderr or r.stdout).strip()[-200:]}")
+        job.step(100, f"Java {major} installato")
+        return
     env = dict(os.environ, DEBIAN_FRONTEND="noninteractive")
     subprocess.run(["apt-get", "update", "-qq"], capture_output=True, timeout=600, env=env)
     r = subprocess.run(["apt-get", "install", "-y", "-qq", f"openjdk-{major}-jre-headless"],
