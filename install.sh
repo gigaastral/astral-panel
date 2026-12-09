@@ -1,0 +1,206 @@
+#!/usr/bin/env bash
+# Pinky Panel: installa o aggiorna il pannello su Debian/Ubuntu.
+#   curl -fsSL https://raw.githubusercontent.com/gigaastral/pinky-panel/main/install.sh | sudo bash
+# Rilanciarlo aggiorna il pannello senza toccare server, utenti e backup.
+set -euo pipefail
+REPO="${PINKY_REPO:-gigaastral/pinky-panel}"
+BRANCH="${PINKY_BRANCH:-main}"
+CODE=/opt/pinky-panel
+DATA=/var/lib/pinky
+PORT=8765
+P='\033[38;5;205m'; B='\033[1m'; N='\033[0m'
+say(){ printf "${P}${B}♥${N} %s\n" "$*"; }
+warn(){ printf "\033[33m! %s${N}\n" "$*"; }
+die(){ printf "\033[31m✗ %s${N}\n" "$*" >&2; exit 1; }
+ask(){ local a; read -r -p "$(printf "${P}?${N} %s [%s]: " "$1" "$2")" a </dev/tty; echo "${a:-$2}"; }
+ok(){ case "$(ask "$1" "${2:-S}")" in [sSyY]*) return 0;; *) return 1;; esac; }
+
+[ "$(id -u)" = 0 ] || die "Va eseguito come root:  sudo bash install.sh"
+command -v systemctl >/dev/null || die "Serve un sistema con systemd (Debian, Ubuntu…)"
+printf "\n${P}${B}  Pinky Panel ♥${N}\n\n"
+
+# ---------- 1. pacchetti ----------
+if command -v apt-get >/dev/null; then
+  export DEBIAN_FRONTEND=noninteractive
+  need=""
+  for c in python3 curl tar ss; do command -v $c >/dev/null || need=1; done
+  if [ -n "$need" ]; then say "Installo i pacchetti di base…"; apt-get update -qq; apt-get install -y -qq python3 curl tar iproute2 >/dev/null; fi
+  if ! ls /usr/lib/jvm/*/bin/java >/dev/null 2>&1; then
+    say "Installo Java 21 (altre versioni le puoi aggiungere dal pannello)…"
+    apt-get update -qq; apt-get install -y -qq openjdk-21-jre-headless >/dev/null || warn "Java non installato: aggiungilo dal pannello"
+  fi
+else
+  warn "Non è Debian/Ubuntu: installa a mano python3 e Java se mancano."
+fi
+python3 -c 'import sys; sys.exit(sys.version_info < (3, 8))' || die "Serve Python 3.8 o più recente"
+
+# ---------- 2. codice ----------
+SRC=""
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" 2>/dev/null && pwd || true)"
+if [ -n "$HERE" ] && [ -f "$HERE/panel/pinky.py" ]; then
+  SRC="$HERE"
+else
+  say "Scarico Pinky Panel da GitHub ($REPO)…"
+  TMP=$(mktemp -d)
+  curl -fsSL "https://codeload.github.com/$REPO/tar.gz/refs/heads/$BRANCH" | tar xz -C "$TMP"
+  SRC=$(find "$TMP" -mindepth 1 -maxdepth 1 -type d | head -n1)
+fi
+
+V1=""
+if [ -f "$CODE/panel.py" ] && [ -f "$CODE/config.json" ]; then
+  V1="$CODE.v1-$(date +%Y%m%d%H%M%S)"
+  mv "$CODE" "$V1"
+  say "Trovato Pinky Panel 1: lo aggiorno (copia della vecchia versione in $V1)"
+fi
+mkdir -p "$CODE"
+rm -rf "$CODE/panel" "$CODE/web"
+cp -r "$SRC/panel" "$SRC/web" "$CODE/"
+cp "$SRC/LICENSE" "$SRC/README.md" "$CODE/" 2>/dev/null || true
+chmod 755 "$CODE"
+PINKY="python3 $CODE/panel/pinky.py"
+
+# ---------- 3. utente di sistema e cartelle ----------
+id pinky >/dev/null 2>&1 || useradd --system --home-dir "$DATA" --shell /usr/sbin/nologin pinky
+mkdir -p "$DATA/servers" "$DATA/meta" "$DATA/backups"
+chmod 755 "$DATA" "$DATA/servers" "$DATA/meta"; chmod 700 "$DATA/backups"
+export PINKY_DATA="$DATA"
+
+UPDATE=0
+[ -f "$DATA/users.json" ] && UPDATE=1
+
+if [ $UPDATE = 1 ]; then
+  say "Aggiornamento: server, utenti e backup restano come sono"
+else
+  # ---------- 4. amministratore ----------
+  OLDHASH=""
+  [ -n "$V1" ] && OLDHASH=$(python3 -c "import json;print(json.load(open('$V1/config.json')).get('password_hash',''))" 2>/dev/null || true)
+  ADMIN=$(ask "Nome utente dell'amministratore" "admin")
+  if [ -n "$OLDHASH" ] && ok "Tengo la stessa password che usavi prima?"; then
+    ADMIN="$ADMIN" OLDHASH="$OLDHASH" python3 - <<'PY'
+import json, os
+p = os.path.join(os.environ["PINKY_DATA"], "users.json")
+json.dump({os.environ["ADMIN"]: {"hash": os.environ["OLDHASH"], "admin": True, "servers": {}, "gen": 0}}, open(p, "w"), indent=2)
+os.chmod(p, 0o600)
+PY
+  else
+    until $PINKY add-admin "$ADMIN" </dev/tty; do warn "Riprova"; done
+  fi
+
+  # ---------- 5. server esistenti ----------
+  OLDUNIT=/etc/systemd/system/pinky-minecraft.service
+  MIGRATED=""
+  if [ -f "$OLDUNIT" ]; then
+    D=$(sed -n 's/^WorkingDirectory=//p' "$OLDUNIT")
+    EX=$(sed -n 's/^ExecStart=//p' "$OLDUNIT")
+    NAME=$(python3 -c "import json;print(json.load(open('$V1/config.json')).get('name','Minecraft'))" 2>/dev/null || echo Minecraft)
+    MEM=$(echo "$EX" | grep -o -- '-Xmx[0-9]*[MG]' | sed 's/-Xmx//' || true)
+    say "Importo il server di Pinky Panel 1: $D"
+    SID=$($PINKY import "$D" "$NAME" "${MEM:-2G}")
+    EX="$EX" SID="$SID" python3 - <<'PY'
+import json, os, shlex
+p = os.path.join(os.environ["PINKY_DATA"], "servers.json")
+lst = json.load(open(p))
+a = shlex.split(os.environ["EX"])
+for s in lst:
+    if s["id"] == os.environ["SID"]:
+        if a and a[0].endswith("java"):
+            s["java"] = a[0]
+            if "-jar" in a:
+                s["jar"] = os.path.basename(a[a.index("-jar") + 1]); s["launch"] = "jar"
+            ms = [x[4:] for x in a if x.startswith("-Xms")]
+            if ms: s["min_mem"] = ms[0]
+        elif "run.sh" in os.environ["EX"]:
+            s["launch"] = "script"
+json.dump(lst, open(p, "w"), indent=2)
+PY
+    MIGRATED="$SID"
+  else
+    mapfile -t FOUND < <(find /home /opt /srv /root -maxdepth 5 -name server.properties -not -path "$DATA/*" 2>/dev/null | xargs -r -n1 dirname | sort -u)
+    for d in "${FOUND[@]}"; do
+      if ok "Ho trovato un server in $d. Lo aggiungo al pannello?"; then
+        $PINKY import "$d" "$(basename "$d")" "2G" >/dev/null && say "Aggiunto $d (spegnilo e riaccendilo dal pannello per gestirlo)"
+      fi
+    done
+  fi
+
+  # ---------- 6. HTTPS ----------
+  IP=$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for(i=1;i<NF;i++) if($i=="src"){print $(i+1); exit}}')
+  HTTPS=0
+  if [ -f /etc/caddy/Caddyfile ] && grep -q "reverse_proxy 127.0.0.1:$PORT" /etc/caddy/Caddyfile; then
+    HTTPS=1; HOST=$(head -n1 /etc/caddy/Caddyfile | awk '{print $1}')
+    say "HTTPS già attivo su $HOST"
+  elif ok "Attivo HTTPS (consigliato: protegge le password e permette di installare l'app)?"; then
+    DOM=$(ask "Hai un dominio che punta a questa macchina? Scrivilo, oppure Invio per un indirizzo gratuito" "${IP//./-}.sslip.io")
+    if ss -ltnp '( sport = :80 or sport = :443 )' 2>/dev/null | grep -v caddy | grep -q LISTEN; then
+      warn "Le porte 80/443 sono usate da un altro programma: salto HTTPS"
+    else
+      say "Installo Caddy (certificato HTTPS automatico)…"
+      apt-get update -qq
+      if ! apt-get install -y -qq caddy >/dev/null 2>&1; then
+        apt-get install -y -qq debian-keyring debian-archive-keyring apt-transport-https gnupg >/dev/null
+        curl -1sLf https://dl.cloudsmith.io/public/caddy/stable/gpg.key | gpg --dearmor --yes -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
+        curl -1sLf https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt > /etc/apt/sources.list.d/caddy-stable.list
+        apt-get update -qq; apt-get install -y -qq caddy >/dev/null
+      fi
+      [ -f /etc/caddy/Caddyfile ] && cp /etc/caddy/Caddyfile /etc/caddy/Caddyfile.bak-pinky
+      printf '%s {\n\treverse_proxy 127.0.0.1:%s\n}\n' "$DOM" "$PORT" > /etc/caddy/Caddyfile
+      systemctl enable caddy >/dev/null 2>&1; systemctl restart caddy
+      HTTPS=1; HOST="$DOM"
+    fi
+  fi
+  if [ $HTTPS = 1 ]; then
+    $PINKY config bind=127.0.0.1 port=$PORT behind_proxy=true >/dev/null
+  else
+    $PINKY config bind=0.0.0.0 port=$PORT behind_proxy=false >/dev/null
+  fi
+  if command -v ufw >/dev/null && ufw status | grep -q "Status: active"; then
+    if [ $HTTPS = 1 ]; then ufw allow 80/tcp >/dev/null; ufw allow 443/tcp >/dev/null; else ufw allow $PORT/tcp >/dev/null; fi
+    ufw allow 25565:25600/tcp >/dev/null
+    say "Firewall ufw aggiornato"
+  fi
+fi
+
+# ---------- 7. servizio del pannello ----------
+cat > /etc/systemd/system/pinky-panel.service <<EOF
+[Unit]
+Description=Pinky Panel
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/bin/env python3 $CODE/panel/pinky.py
+Environment=PYTHONUNBUFFERED=1 PINKY_DATA=$DATA
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+EOF
+systemctl daemon-reload
+systemctl enable pinky-panel >/dev/null 2>&1
+systemctl restart pinky-panel
+sleep 2
+systemctl is-active -q pinky-panel || { journalctl -u pinky-panel -n 20 --no-pager; die "Il pannello non è partito"; }
+
+# ---------- 8. passaggio del vecchio server al nuovo sistema ----------
+if [ $UPDATE = 0 ] && [ -n "${MIGRATED:-}" ]; then
+  if ok "Sposto il server Minecraft sotto Pinky Panel 2 adesso? Si riavvia, ci vuole circa un minuto"; then
+    systemctl stop pinky-minecraft 2>/dev/null || true
+    systemctl disable pinky-minecraft >/dev/null 2>&1 || true
+    rm -f "$OLDUNIT"; systemctl daemon-reload
+    systemctl start "pinky-srv-$MIGRATED"
+    say "Server riacceso con Pinky Panel 2"
+  else
+    warn "Ok: il server continua col vecchio sistema. Rilancia l'installer o spegnilo con: systemctl disable --now pinky-minecraft"
+  fi
+fi
+
+# ---------- fatto ----------
+CFG=$(python3 -c "import json;c=json.load(open('$DATA/config.json'));print(c.get('behind_proxy',False))" 2>/dev/null || echo False)
+if [ "$CFG" = "True" ] && [ -f /etc/caddy/Caddyfile ]; then URL="https://$(head -n1 /etc/caddy/Caddyfile | awk '{print $1}')"
+else URL="http://$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for(i=1;i<NF;i++) if($i=="src"){print $(i+1); exit}}'):$PORT"; fi
+printf "\n${P}${B}  Fatto! ♥${N}\n\n  Apri:  ${B}%s${N}\n\n" "$URL"
+echo "  Se non si apre, controlla il firewall del tuo hosting: servono le porte TCP 80 e 443"
+echo "  (o $PORT senza HTTPS) e, per i giocatori, 25565 e le altre porte dei tuoi server."
+echo "  Log del pannello:  journalctl -u pinky-panel -f"
+echo

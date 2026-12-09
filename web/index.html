@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Pinky Panel</title>
+<meta name="theme-color" content="#ff4f9a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Pinky">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon-192.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@500;700&family=Nunito:wght@500;600;700;800&display=swap">
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<div id="login" class="login" hidden>
+  <div class="card">
+    <svg class="block" viewBox="0 0 16 16" aria-hidden="true"></svg>
+    <h1 id="ltitle">Pinky Panel</h1>
+    <div class="meta">I tuoi server Minecraft, in tasca</div>
+    <form id="lform">
+      <input type="text" id="luser" placeholder="Nome utente" autocomplete="username" autocapitalize="off" required>
+      <input type="password" id="lpw" placeholder="Password" autocomplete="current-password" required>
+      <button class="btn pri" type="submit">Entra</button>
+      <div class="err" id="lerr" role="alert"></div>
+    </form>
+  </div>
+</div>
+
+<div id="main" class="app" hidden>
+  <header>
+    <a class="ib" id="back" href="#/" aria-label="Indietro" hidden><svg viewBox="0 0 24 24" fill="currentColor"><path d="M15 4v2h-2v2h-2v2H9v4h2v2h2v2h2v2h-4v-2H9v-2H7v-2H5v-4h2V8h2V6h2V4z"/></svg></a>
+    <h1 id="title">Pinky Panel</h1>
+    <a class="ib" id="adminb" href="#/admin" aria-label="Pannello e utenti" hidden><svg viewBox="0 0 24 24" fill="currentColor"><path d="M10 2h4v3h2V3h2v4h3v4h-3v2h3v4h-3v4h-2v-2h-2v3h-4v-3H8v2H6v-4H3v-4h3v-2H3V7h3V3h2v2h2zm-1 7v6h6V9z"/></svg></a>
+    <a class="ib" href="#/account" aria-label="Il mio account"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 2h8v8H8zm-4 10h16v10H4z"/></svg></a>
+  </header>
+  <main id="view"></main>
+</div>
+
+<nav class="hotbar" id="nav" hidden><div class="hb" id="navin"></div></nav>
+<div class="sheet" id="sheet" role="dialog" aria-modal="true"><div class="in" id="sheetin"></div></div>
+<div class="toast" id="toast" role="status"></div>
+<script src="/app.js"></script>
+</body>
+</html>

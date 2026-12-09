@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+demo-data/
+android/build/
+android/*.apk
+android/*.keystore
+android/keystore-password.txt
+android/*.idsig
