@@ -45,7 +45,7 @@ ICON_ROWS = ["PPPPPPPPPPPPPPPP", "PpPPPPpPPPPPpPPP", "PPPPPPPPPpPPPPPP", "PPPpPP
              "PPPPPPPPPPPPPPPP", "PDPPPDPPPPPDPPPP", "DDPDDDDPDDDDDPDD", "DDDDdDDDDDlDDDDD",
              "DlDDDDDDdDDDDDdD", "DDDDDlDDDDDDlDDD", "DdDDDDDDDlDDDDDD", "DDDDdDDDDDDDdDlD",
              "DDlDDDDdDDDDDDDD", "DDDDDDDDDDlDDdDD", "DdDDDlDDDDDDDDDD", "DDDDDDDDdDDDDDlD"]
-ICON_COL = {"P": (255, 95, 162), "p": (255, 160, 200), "D": (150, 70, 105), "d": (118, 50, 82), "l": (190, 108, 145)}
+ICON_COL = {"P": (255, 72, 64), "p": (255, 158, 150), "D": (148, 66, 62), "d": (114, 46, 44), "l": (188, 104, 98)}
 _ICONS = {}
 
 
@@ -64,14 +64,14 @@ def icon_png(size):
 def manifest():
     t = store.config()["title"]
     return {"name": t, "short_name": t[:12], "start_url": "/", "display": "standalone",
-            "background_color": "#24091a", "theme_color": "#ff4f9a",
+            "background_color": "#250a09", "theme_color": "#ff3029",
             "icons": [{"src": f"/icon-{n}.png", "sizes": f"{n}x{n}", "type": "image/png", "purpose": "any maskable"}
                       for n in (192, 512)]}
 
 
 # ---------- gestore HTTP ----------
 class Handler(BaseHTTPRequestHandler):
-    server_version = "PinkyPanel"
+    server_version = "AstralPanel"
     protocol_version = "HTTP/1.1"
 
     def log_message(self, *a):
@@ -91,7 +91,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
-        shots = store.DEMO and os.environ.get("PINKY_DEMO_AUTOLOGIN")  # screenshot della demo in un iframe
+        shots = store.DEMO and os.environ.get("ASTRAL_DEMO_AUTOLOGIN")  # screenshot della demo in un iframe
         self.send_header("Content-Security-Policy", CSP.replace("frame-ancestors 'none'", "frame-ancestors *") if shots else CSP)
         for k, v in (headers or {}).items():
             self.send_header(k, v)
@@ -119,9 +119,9 @@ class Handler(BaseHTTPRequestHandler):
     def current_user(self):
         for part in self.headers.get("Cookie", "").split(";"):
             k, _, v = part.strip().partition("=")
-            if k == "pinky":
+            if k == "astral":
                 return auth.user_from_token(v)
-        if store.DEMO and os.environ.get("PINKY_DEMO_AUTOLOGIN"):
+        if store.DEMO and os.environ.get("ASTRAL_DEMO_AUTOLOGIN"):
             return "admin"  # solo per gli screenshot della demo
         return None
 
@@ -146,7 +146,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if method == "GET" and not u.path.startswith("/api/"):
                 return self.static(u.path)
-            if method == "POST" and self.headers.get("X-Pinky") != "1":
+            if method == "POST" and self.headers.get("X-Astral") != "1":
                 raise ApiError(403, "Richiesta non valida")
             if u.path == "/api/login" and method == "POST":
                 b = self.json_body()
@@ -154,9 +154,9 @@ class Handler(BaseHTTPRequestHandler):
                 secure = "; Secure" if store.config()["behind_proxy"] else ""
                 auth.audit(b.get("user"), "", "login", self.ip())
                 return self.reply(200, {"ok": True}, headers={
-                    "Set-Cookie": f"pinky={tok}; Path=/; Max-Age=2592000; HttpOnly; SameSite=Strict{secure}"})
+                    "Set-Cookie": f"astral={tok}; Path=/; Max-Age=2592000; HttpOnly; SameSite=Strict{secure}"})
             if u.path == "/api/logout":
-                return self.reply(200, {"ok": True}, headers={"Set-Cookie": "pinky=; Path=/; Max-Age=0"})
+                return self.reply(200, {"ok": True}, headers={"Set-Cookie": "astral=; Path=/; Max-Age=0"})
             user = self.current_user()
             if not user:
                 raise ApiError(401, "Serve il login")
@@ -225,7 +225,7 @@ def route(h, method, path, q, b, user):  # noqa: C901 - un solo posto per tutte 
                 tok = auth.make_token(user)
                 secure = "; Secure" if store.config()["behind_proxy"] else ""
                 h.reply(200, {"ok": True}, headers={
-                    "Set-Cookie": f"pinky={tok}; Path=/; Max-Age=2592000; HttpOnly; SameSite=Strict{secure}"})
+                    "Set-Cookie": f"astral={tok}; Path=/; Max-Age=2592000; HttpOnly; SameSite=Strict{secure}"})
                 return None
             return {"ok": True}
         c = store.config()
@@ -304,7 +304,7 @@ def route(h, method, path, q, b, user):  # noqa: C901 - un solo posto per tutte 
         need_admin(user)
         c = store.config()
         if method == "POST":
-            c["title"] = str(b.get("title") or "Pinky Panel")[:40]
+            c["title"] = str(b.get("title") or "Astral Panel")[:40]
             store.save_config(c)
         return {"title": c["title"], "version": store.VERSION, "data": store.DATA}
 

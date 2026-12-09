@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Compila l'app Android di Pinky Panel senza Gradle: bastano l'SDK Android e un JDK 17+.
-# Firma con $KEYSTORE / $KEYSTORE_PASSWORD (alias "pinky"); se mancano, crea android/pinky.keystore.
-# Uscita: android/PinkyPanel.apk
+# Compila l'app Android di Astral Panel senza Gradle: bastano l'SDK Android e un JDK 17+.
+# Firma con $KEYSTORE / $KEYSTORE_PASSWORD (alias $KEY_ALIAS, di solito "pinky"); se mancano, crea android/astral.keystore.
+# Uscita: android/AstralPanel.apk
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -24,7 +24,8 @@ cp build/base.apk build/unsigned.apk
 (cd build/dex && "${JBIN}jar$X" uf ../unsigned.apk classes.dex)
 "$BT/zipalign$X" -p -f 4 build/unsigned.apk build/aligned.apk
 
-KS="${KEYSTORE:-pinky.keystore}"
+KS="${KEYSTORE:-astral.keystore}"
+ALIAS="${KEY_ALIAS:-pinky}"  # l'alias della chiave originale: non cambia, sennò gli aggiornamenti non si installano
 if [ -z "${KEYSTORE_PASSWORD:-}" ]; then
   if [ ! -f keystore-password.txt ]; then
     od -An -tx1 -N16 /dev/urandom | tr -d ' \n' > keystore-password.txt
@@ -32,9 +33,9 @@ if [ -z "${KEYSTORE_PASSWORD:-}" ]; then
   KEYSTORE_PASSWORD=$(cat keystore-password.txt)
 fi
 if [ ! -f "$KS" ]; then
-  "${JBIN}keytool$X" -genkeypair -keystore "$KS" -alias pinky -keyalg RSA -keysize 2048 -validity 10000 \
-    -storepass "$KEYSTORE_PASSWORD" -keypass "$KEYSTORE_PASSWORD" -dname "CN=Pinky Panel" >/dev/null 2>&1
+  "${JBIN}keytool$X" -genkeypair -keystore "$KS" -alias "$ALIAS" -keyalg RSA -keysize 2048 -validity 10000 \
+    -storepass "$KEYSTORE_PASSWORD" -keypass "$KEYSTORE_PASSWORD" -dname "CN=Astral Panel" >/dev/null 2>&1
   echo "Creata una nuova chiave di firma: $KS (conservala, serve per gli aggiornamenti)"
 fi
-"$BT/apksigner$B" sign --ks "$KS" --ks-key-alias pinky --ks-pass "pass:$KEYSTORE_PASSWORD" --out PinkyPanel.apk build/aligned.apk 2>/dev/null
-"$BT/apksigner$B" verify PinkyPanel.apk 2>/dev/null && echo "Pronto: android/PinkyPanel.apk"
+"$BT/apksigner$B" sign --ks "$KS" --ks-key-alias "$ALIAS" --ks-pass "pass:$KEYSTORE_PASSWORD" --out AstralPanel.apk build/aligned.apk 2>/dev/null
+"$BT/apksigner$B" verify AstralPanel.apk 2>/dev/null && echo "Pronto: android/AstralPanel.apk"

@@ -3,13 +3,13 @@
    PICTURE: blocchi d'erba rosa in pixel art che "respirano" quando il server è acceso
    COLOUR and TYPE: rosa confetto, fragola acceso, lampone scuro; Pixelify Sans + Nunito
    LAYOUT: una colonna da telefono, larga fino a 760px su tablet e computer, hotbar in basso */
-:root{color-scheme:light dark;--h:333;
+:root{color-scheme:light dark;--h:2;--al:58%;
 --bg:light-dark(hsl(var(--h) 100% 94.5%),hsl(var(--h) 60% 9%));--card:light-dark(hsl(var(--h) 100% 98.6%),hsl(var(--h) 56% 14%));--ink:light-dark(hsl(var(--h) 61% 18%),hsl(var(--h) 100% 95%));
 --soft:light-dark(hsl(var(--h) 35% 45%),hsl(var(--h) 57% 78%));--line:light-dark(hsl(var(--h) 76% 84%),hsl(var(--h) 47% 25%));--slot:light-dark(hsl(var(--h) 100% 91%),hsl(var(--h) 53% 19%));
 --acc:hsl(var(--h) var(--as,100%) var(--al,65.5%));--acc2:light-dark(hsl(var(--h) 66% 46%),hsl(var(--h) 100% 77%));--accsh:hsl(var(--h) 61% 43%);--ok:#23b787;--warn:#f0a020;--bad:#e8365d;
 --sh:light-dark(hsl(var(--h) 62% 76%),hsl(var(--h) 71% 4%));
 --b1:hsl(var(--h) 100% 68.6%);--b2:hsl(var(--h) 100% 81%);--b3:hsl(var(--h) 36% 43%);--b4:hsl(var(--h) 41% 33%);--b5:hsl(var(--h) 37% 58%)}
-:root[data-accent=lilac]{--h:272}:root[data-accent=sky]{--h:205;--al:50%}:root[data-accent=mint]{--h:160;--as:70%;--al:38%}:root[data-accent=peach]{--h:16;--al:58%}:root[data-accent=cherry]{--h:350;--al:58%}
+:root[data-accent=pink]{--h:333;--al:65.5%}:root[data-accent=lilac]{--h:272;--al:65.5%}:root[data-accent=sky]{--h:205;--al:50%}:root[data-accent=mint]{--h:160;--as:70%;--al:38%}:root[data-accent=peach]{--h:16;--al:58%}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 [hidden]{display:none!important}

@@ -13,7 +13,7 @@ import mc
 import store
 
 DEFAULTS = {
-    "name": "", "dir": "", "user": "pinky", "type": "custom", "version": "", "java": "java",
+    "name": "", "dir": "", "user": "astral", "type": "custom", "version": "", "java": "java",
     "mem": "2G", "min_mem": "1G", "jvm_args": "", "launch": "jar", "jar": "server.jar", "script": "run.sh",
     "port": 25565, "autostart": True, "restart_on_crash": True, "backups_keep": 7, "tasks": [], "created": 0,
 }
@@ -135,7 +135,7 @@ def _sh(*cmd, check=False):
 class SystemdRunner:
     @staticmethod
     def unit(s):
-        return f"pinky-srv-{s['id']}.service"
+        return f"astral-srv-{s['id']}.service"
 
     def write(self, s):
         validate(s)
@@ -143,13 +143,13 @@ class SystemdRunner:
         os.makedirs(m, exist_ok=True)
         log, fifo = log_path(s), fifo_path(s)
         with open(os.path.join(m, "run.sh"), "w") as f:
-            f.write("#!/bin/bash\n# Creato da Pinky Panel: le modifiche verranno sovrascritte.\n"
+            f.write("#!/bin/bash\n# Creato da Astral Panel: le modifiche verranno sovrascritte.\n"
                     f"cd {shlex.quote(s['dir'])} || exit 1\n"
                     f"exec 3<>{shlex.quote(fifo)}\n"
                     f"exec {launch_cmd(s)} <&3\n")
         prep = f"test -p {fifo} || mkfifo -m 600 {fifo}; chown {s['user']} {fifo}; : > {log}"
         unit = f"""[Unit]
-Description=Pinky Panel: {s['name']}
+Description=Astral Panel: {s['name']}
 After=network-online.target
 Wants=network-online.target
 
@@ -399,7 +399,7 @@ def power(s, action, warn=False, user=None, lang="it"):
     x["action"], x["msg"] = (action, time.time()), ""
     en = lang == "en"
     names = dict(start="Start", stop="Stop", restart="Restart", kill="Force stop") if en else         dict(start="Avvio", stop="Arresto", restart="Riavvio", kill="Arresto forzato")
-    console_note(s, f"[Pinky Panel] {names[action]}" + ((" requested by " if en else " richiesto da ") + user if user else ""))
+    console_note(s, f"[Astral Panel] {names[action]}" + ((" requested by " if en else " richiesto da ") + user if user else ""))
 
     def job():
         try:

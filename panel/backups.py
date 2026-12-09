@@ -113,7 +113,7 @@ def restore(job, sid, name, user):
         else:
             raise RuntimeError("Il server non si è fermato: riprova")
     d = os.path.realpath(s["dir"])
-    tmp, old = d + ".pinky-restore", d + ".pinky-old"
+    tmp, old = d + ".astral-restore", d + ".astral-old"
     shutil.rmtree(tmp, ignore_errors=True)
     with zipfile.ZipFile(src) as z:
         members = z.infolist()

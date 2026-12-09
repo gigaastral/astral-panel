@@ -1,15 +1,18 @@
 #!/usr/bin/env bash
-# Pinky Panel: installa o aggiorna il pannello su Debian/Ubuntu.
-#   curl -fsSL https://raw.githubusercontent.com/gigaastral/pinky-panel/main/install.sh | sudo bash
+# Astral Panel: installa o aggiorna il pannello su Debian/Ubuntu.
+#   curl -fsSL https://raw.githubusercontent.com/gigaastral/astral-panel/main/install.sh | sudo bash
 # Rilanciarlo aggiorna il pannello senza toccare server, utenti e backup.
+# Se trova Pinky Panel (il nome di prima) lo trasforma in Astral Panel.
 set -euo pipefail
-REPO="${PINKY_REPO:-gigaastral/pinky-panel}"
-BRANCH="${PINKY_BRANCH:-main}"
-CODE=/opt/pinky-panel
-DATA=/var/lib/pinky
+REPO="${ASTRAL_REPO:-gigaastral/astral-panel}"
+BRANCH="${ASTRAL_BRANCH:-main}"
+CODE=/opt/astral-panel
+DATA=/var/lib/astral
+OLDCODE=/opt/pinky-panel
+OLDDATA=/var/lib/pinky
 PORT=8765
-P='\033[38;5;205m'; B='\033[1m'; N='\033[0m'
-say(){ printf "${P}${B}♥${N} %s\n" "$*"; }
+P='\033[38;5;203m'; B='\033[1m'; N='\033[0m'
+say(){ printf "${P}${B}✦${N} %s\n" "$*"; }
 warn(){ printf "\033[33m! %s${N}\n" "$*"; }
 die(){ printf "\033[31m✗ %s${N}\n" "$*" >&2; exit 1; }
 ask(){ local a; read -r -p "$(printf "${P}?${N} %s [%s]: " "$1" "$2")" a </dev/tty; echo "${a:-$2}"; }
@@ -17,7 +20,7 @@ ok(){ case "$(ask "$1" "${2:-S}")" in [sSyY]*) return 0;; *) return 1;; esac; }
 
 [ "$(id -u)" = 0 ] || die "Va eseguito come root:  sudo bash install.sh"
 command -v systemctl >/dev/null || die "Serve un sistema con systemd (Debian, Ubuntu…)"
-printf "\n${P}${B}  Pinky Panel ♥${N}\n\n"
+printf "\n${P}${B}  Astral Panel ✦${N}\n\n"
 
 # ---------- 1. pacchetti ----------
 if command -v apt-get >/dev/null; then
@@ -37,33 +40,77 @@ python3 -c 'import sys; sys.exit(sys.version_info < (3, 8))' || die "Serve Pytho
 # ---------- 2. codice ----------
 SRC=""
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" 2>/dev/null && pwd || true)"
-if [ -n "$HERE" ] && [ -f "$HERE/panel/pinky.py" ]; then
+if [ -n "$HERE" ] && [ -f "$HERE/panel/astral.py" ]; then
   SRC="$HERE"
 else
-  say "Scarico Pinky Panel da GitHub ($REPO)…"
+  say "Scarico Astral Panel da GitHub ($REPO)…"
   TMP=$(mktemp -d)
   curl -fsSL "https://codeload.github.com/$REPO/tar.gz/refs/heads/$BRANCH" | tar xz -C "$TMP"
   SRC=$(find "$TMP" -mindepth 1 -maxdepth 1 -type d | head -n1)
 fi
 
 V1=""
-if [ -f "$CODE/panel.py" ] && [ -f "$CODE/config.json" ]; then
-  V1="$CODE.v1-$(date +%Y%m%d%H%M%S)"
-  mv "$CODE" "$V1"
+if [ -f "$OLDCODE/panel.py" ] && [ -f "$OLDCODE/config.json" ]; then
+  V1="$OLDCODE.v1-$(date +%Y%m%d%H%M%S)"
+  mv "$OLDCODE" "$V1"
   say "Trovato Pinky Panel 1: lo aggiorno (copia della vecchia versione in $V1)"
+fi
+
+# ---------- Pinky Panel 2 → Astral Panel ----------
+RESTART=()
+if [ -f "$OLDDATA/users.json" ] && [ ! -e "$DATA" ]; then
+  say "Trovato Pinky Panel: lo trasformo in Astral Panel (server, utenti e backup restano)"
+  ok "I server Minecraft accesi si spengono e si riaccendono, ci vuole circa un minuto. Procedo?" || die "Annullato: non ho toccato niente"
+  for u in /etc/systemd/system/pinky-srv-*.service; do
+    [ -e "$u" ] || continue
+    n=$(basename "$u" .service); id=${n#pinky-srv-}
+    if systemctl is-active -q "$n"; then RESTART+=("$id"); say "Spengo $id…"; fi
+    systemctl disable --now "$n" >/dev/null 2>&1 || true
+    rm -f "$u"
+  done
+  systemctl disable --now pinky-panel >/dev/null 2>&1 || true
+  rm -f /etc/systemd/system/pinky-panel.service
+  systemctl daemon-reload
+  mv "$OLDDATA" "$DATA"
+  if id pinky >/dev/null 2>&1 && ! id astral >/dev/null 2>&1; then
+    usermod -l astral -d "$DATA" pinky
+    if getent group pinky >/dev/null; then groupmod -n astral pinky; fi
+  fi
+  python3 - "$OLDDATA" "$DATA" <<'PY'
+import json, os, sys
+old, new = sys.argv[1], sys.argv[2]
+fix = lambda v: new + v[len(old):] if isinstance(v, str) and (v == old or v.startswith(old + "/")) else v
+p = os.path.join(new, "servers.json")
+if os.path.exists(p):
+    lst = json.load(open(p))
+    for s in lst:
+        s["dir"] = fix(s.get("dir", ""))
+        if s.get("user") == "pinky": s["user"] = "astral"
+    json.dump(lst, open(p, "w"), indent=2)
+p = os.path.join(new, "config.json")
+if os.path.exists(p):
+    c = json.load(open(p))
+    if c.get("service_user") == "pinky": c["service_user"] = "astral"
+    c["servers_root"] = fix(c.get("servers_root", ""))
+    if c.get("title") in ("Pinky Panel", "", None): c["title"] = "Astral Panel"
+    json.dump(c, open(p, "w"), indent=2)
+    os.chmod(p, 0o600)
+PY
+  if [ -f /etc/caddy/Caddyfile.bak-pinky ]; then mv /etc/caddy/Caddyfile.bak-pinky /etc/caddy/Caddyfile.bak-astral; fi
+  rm -rf "$OLDCODE"
 fi
 mkdir -p "$CODE"
 rm -rf "$CODE/panel" "$CODE/web"
 cp -r "$SRC/panel" "$SRC/web" "$CODE/"
 cp "$SRC/LICENSE" "$SRC/README.md" "$CODE/" 2>/dev/null || true
 chmod 755 "$CODE"
-PINKY="python3 $CODE/panel/pinky.py"
+ASTRAL="python3 $CODE/panel/astral.py"
 
 # ---------- 3. utente di sistema e cartelle ----------
-id pinky >/dev/null 2>&1 || useradd --system --home-dir "$DATA" --shell /usr/sbin/nologin pinky
+id astral >/dev/null 2>&1 || useradd --system --home-dir "$DATA" --shell /usr/sbin/nologin astral
 mkdir -p "$DATA/servers" "$DATA/meta" "$DATA/backups"
 chmod 755 "$DATA" "$DATA/servers" "$DATA/meta"; chmod 700 "$DATA/backups"
-export PINKY_DATA="$DATA"
+export ASTRAL_DATA="$DATA"
 
 UPDATE=0
 [ -f "$DATA/users.json" ] && UPDATE=1
@@ -78,12 +125,12 @@ else
   if [ -n "$OLDHASH" ] && ok "Tengo la stessa password che usavi prima?"; then
     ADMIN="$ADMIN" OLDHASH="$OLDHASH" python3 - <<'PY'
 import json, os
-p = os.path.join(os.environ["PINKY_DATA"], "users.json")
+p = os.path.join(os.environ["ASTRAL_DATA"], "users.json")
 json.dump({os.environ["ADMIN"]: {"hash": os.environ["OLDHASH"], "admin": True, "servers": {}, "gen": 0}}, open(p, "w"), indent=2)
 os.chmod(p, 0o600)
 PY
   else
-    until $PINKY add-admin "$ADMIN" </dev/tty; do warn "Riprova"; done
+    until $ASTRAL add-admin "$ADMIN" </dev/tty; do warn "Riprova"; done
   fi
 
   # ---------- 5. server esistenti ----------
@@ -95,10 +142,10 @@ PY
     NAME=$(python3 -c "import json;print(json.load(open('$V1/config.json')).get('name','Minecraft'))" 2>/dev/null || echo Minecraft)
     MEM=$(echo "$EX" | grep -o -- '-Xmx[0-9]*[MG]' | sed 's/-Xmx//' || true)
     say "Importo il server di Pinky Panel 1: $D"
-    SID=$($PINKY import "$D" "$NAME" "${MEM:-2G}")
+    SID=$($ASTRAL import "$D" "$NAME" "${MEM:-2G}")
     EX="$EX" SID="$SID" python3 - <<'PY'
 import json, os, shlex
-p = os.path.join(os.environ["PINKY_DATA"], "servers.json")
+p = os.path.join(os.environ["ASTRAL_DATA"], "servers.json")
 lst = json.load(open(p))
 a = shlex.split(os.environ["EX"])
 for s in lst:
@@ -118,7 +165,7 @@ PY
     mapfile -t FOUND < <(find /home /opt /srv /root -maxdepth 5 -name server.properties -not -path "$DATA/*" 2>/dev/null | xargs -r -n1 dirname | sort -u)
     for d in "${FOUND[@]}"; do
       if ok "Ho trovato un server in $d. Lo aggiungo al pannello?"; then
-        $PINKY import "$d" "$(basename "$d")" "2G" >/dev/null && say "Aggiunto $d (spegnilo e riaccendilo dal pannello per gestirlo)"
+        $ASTRAL import "$d" "$(basename "$d")" "2G" >/dev/null && say "Aggiunto $d (spegnilo e riaccendilo dal pannello per gestirlo)"
       fi
     done
   fi
@@ -142,16 +189,16 @@ PY
         curl -1sLf https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt > /etc/apt/sources.list.d/caddy-stable.list
         apt-get update -qq; apt-get install -y -qq caddy >/dev/null
       fi
-      [ -f /etc/caddy/Caddyfile ] && cp /etc/caddy/Caddyfile /etc/caddy/Caddyfile.bak-pinky
+      [ -f /etc/caddy/Caddyfile ] && cp /etc/caddy/Caddyfile /etc/caddy/Caddyfile.bak-astral
       printf '%s {\n\treverse_proxy 127.0.0.1:%s\n}\n' "$DOM" "$PORT" > /etc/caddy/Caddyfile
       systemctl enable caddy >/dev/null 2>&1; systemctl restart caddy
       HTTPS=1; HOST="$DOM"
     fi
   fi
   if [ $HTTPS = 1 ]; then
-    $PINKY config bind=127.0.0.1 port=$PORT behind_proxy=true >/dev/null
+    $ASTRAL config bind=127.0.0.1 port=$PORT behind_proxy=true >/dev/null
   else
-    $PINKY config bind=0.0.0.0 port=$PORT behind_proxy=false >/dev/null
+    $ASTRAL config bind=0.0.0.0 port=$PORT behind_proxy=false >/dev/null
   fi
   if command -v ufw >/dev/null && ufw status | grep -q "Status: active"; then
     if [ $HTTPS = 1 ]; then ufw allow 80/tcp >/dev/null; ufw allow 443/tcp >/dev/null; else ufw allow $PORT/tcp >/dev/null; fi
@@ -161,15 +208,15 @@ PY
 fi
 
 # ---------- 7. servizio del pannello ----------
-cat > /etc/systemd/system/pinky-panel.service <<EOF
+cat > /etc/systemd/system/astral-panel.service <<EOF
 [Unit]
-Description=Pinky Panel
+Description=Astral Panel
 After=network-online.target
 Wants=network-online.target
 
 [Service]
-ExecStart=/usr/bin/env python3 $CODE/panel/pinky.py
-Environment=PYTHONUNBUFFERED=1 PINKY_DATA=$DATA
+ExecStart=/usr/bin/env python3 $CODE/panel/astral.py
+Environment=PYTHONUNBUFFERED=1 ASTRAL_DATA=$DATA
 Restart=always
 RestartSec=5
 
@@ -177,19 +224,22 @@ RestartSec=5
 WantedBy=multi-user.target
 EOF
 systemctl daemon-reload
-systemctl enable pinky-panel >/dev/null 2>&1
-systemctl restart pinky-panel
+systemctl enable astral-panel >/dev/null 2>&1
+systemctl restart astral-panel
 sleep 2
-systemctl is-active -q pinky-panel || { journalctl -u pinky-panel -n 20 --no-pager; die "Il pannello non è partito"; }
+systemctl is-active -q astral-panel || { journalctl -u astral-panel -n 20 --no-pager; die "Il pannello non è partito"; }
+for id in "${RESTART[@]}"; do
+  if systemctl start "astral-srv-$id"; then say "Riacceso $id"; else warn "Non sono riuscito a riaccendere $id: fallo dal pannello"; fi
+done
 
 # ---------- 8. passaggio del vecchio server al nuovo sistema ----------
 if [ $UPDATE = 0 ] && [ -n "${MIGRATED:-}" ]; then
-  if ok "Sposto il server Minecraft sotto Pinky Panel 2 adesso? Si riavvia, ci vuole circa un minuto"; then
+  if ok "Sposto il server Minecraft sotto Astral Panel adesso? Si riavvia, ci vuole circa un minuto"; then
     systemctl stop pinky-minecraft 2>/dev/null || true
     systemctl disable pinky-minecraft >/dev/null 2>&1 || true
     rm -f "$OLDUNIT"; systemctl daemon-reload
-    systemctl start "pinky-srv-$MIGRATED"
-    say "Server riacceso con Pinky Panel 2"
+    systemctl start "astral-srv-$MIGRATED"
+    say "Server riacceso con Astral Panel"
   else
     warn "Ok: il server continua col vecchio sistema. Rilancia l'installer o spegnilo con: systemctl disable --now pinky-minecraft"
   fi
@@ -199,8 +249,8 @@ fi
 CFG=$(python3 -c "import json;c=json.load(open('$DATA/config.json'));print(c.get('behind_proxy',False))" 2>/dev/null || echo False)
 if [ "$CFG" = "True" ] && [ -f /etc/caddy/Caddyfile ]; then URL="https://$(head -n1 /etc/caddy/Caddyfile | awk '{print $1}')"
 else URL="http://$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for(i=1;i<NF;i++) if($i=="src"){print $(i+1); exit}}'):$PORT"; fi
-printf "\n${P}${B}  Fatto! ♥${N}\n\n  Apri:  ${B}%s${N}\n\n" "$URL"
+printf "\n${P}${B}  Fatto! ✦${N}\n\n  Apri:  ${B}%s${N}\n\n" "$URL"
 echo "  Se non si apre, controlla il firewall del tuo hosting: servono le porte TCP 80 e 443"
 echo "  (o $PORT senza HTTPS) e, per i giocatori, 25565 e le altre porte dei tuoi server."
-echo "  Log del pannello:  journalctl -u pinky-panel -f"
+echo "  Log del pannello:  journalctl -u astral-panel -f"
 echo

@@ -6,3 +6,4 @@ android/*.apk
 android/*.keystore
 android/keystore-password.txt
 android/*.idsig
+android/astral.keystore

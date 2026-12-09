@@ -4,13 +4,13 @@ import os
 import sys
 import threading
 
-VERSION = "2.1.0"
+VERSION = "3.0.0"
 DEMO = "--demo" in sys.argv
 CODE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WEB = os.path.join(CODE, "web")
-DATA = os.environ.get("PINKY_DATA") or (os.path.join(CODE, "demo-data") if DEMO else "/var/lib/pinky")
+DATA = os.environ.get("ASTRAL_DATA") or (os.path.join(CODE, "demo-data") if DEMO else "/var/lib/astral")
 LOCK = threading.RLock()
-USER_AGENT = "PinkyPanel/" + VERSION + " (+https://github.com/gigaastral/pinky-panel)"
+USER_AGENT = "AstralPanel/" + VERSION + " (+https://github.com/gigaastral/astral-panel)"
 
 
 def path(*parts):
@@ -39,8 +39,8 @@ def save(name, obj):
 
 
 CONFIG_DEFAULTS = {
-    "title": "Pinky Panel", "bind": "127.0.0.1", "port": 8765, "behind_proxy": False, "secret": "",
-    "servers_root": "", "service_user": "pinky",
+    "title": "Astral Panel", "bind": "127.0.0.1", "port": 8765, "behind_proxy": False, "secret": "",
+    "servers_root": "", "service_user": "astral",
 }
 
 

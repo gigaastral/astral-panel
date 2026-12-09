@@ -1,5 +1,5 @@
 """Modalità demo: server finti che si accendono, parlano in console e hanno giocatori.
-Serve per provare l'interfaccia su qualsiasi computer:  python3 panel/pinky.py --demo"""
+Serve per provare l'interfaccia su qualsiasi computer:  python3 panel/astral.py --demo"""
 import json
 import os
 import random
@@ -11,7 +11,7 @@ import auth
 import servers
 import store
 
-NAMES = ["Rosalba_", "PinkCreeper", "Andre_mc", "LunaBlock", "Fragolina", "xXSteveXx"]
+NAMES = ["Rosalba_", "StarCreeper", "Andre_mc", "LunaBlock", "Fragolina", "xXSteveXx"]
 
 
 def line(s, text, lvl="INFO"):
@@ -136,7 +136,7 @@ def seed():
                                  "max-players=20\ndifficulty=normal\ngamemode=survival\npvp=true\nwhite-list=false\n"
                                  "online-mode=true\nview-distance=10\nsimulation-distance=10\nspawn-protection=16\n",
             "eula.txt": "eula=true\n", "ops.json": json.dumps([{"uuid": "x", "name": "Rosalba_", "level": 4}]),
-            "whitelist.json": json.dumps([{"uuid": "x", "name": n} for n in ("Rosalba_", "PinkCreeper")]),
+            "whitelist.json": json.dumps([{"uuid": "x", "name": n} for n in ("Rosalba_", "StarCreeper")]),
             "banned-players.json": json.dumps([{"uuid": "x", "name": "Griefer99"}]),
             "plugins/EssentialsX/config.yml": "# Configurazione di esempio\nnickname-prefix: '~'\nmax-homes: 3\n",
             "config/paper-global.yml": "_version: 29\nchunk-loading-basic:\n  player-max-chunk-load-rate: 100.0\n",

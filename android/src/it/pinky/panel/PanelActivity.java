@@ -2,10 +2,8 @@ package it.pinky.panel;
 
 import android.app.Activity;
 import android.app.DownloadManager;
-import android.content.ComponentName;
 import android.content.Intent;
 import android.content.SharedPreferences;
-import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.graphics.Insets;
 import android.net.Uri;
@@ -30,15 +28,14 @@ import android.widget.Toast;
 import java.util.HashMap;
 import java.util.Map;
 
-/** Pinky Panel: il pannello dei server Minecraft in un'app Android. Funziona con qualsiasi pannello. */
+/** Astral Panel: il pannello dei server Minecraft in un'app Android. Funziona con qualsiasi pannello. */
 public class PanelActivity extends Activity {
     private static final int PICK_FILES = 7;
     private static final Map<String, Integer> HUES = new HashMap<>();
     static {
-        HUES.put("pink", 333); HUES.put("lilac", 272); HUES.put("sky", 205);
-        HUES.put("mint", 160); HUES.put("peach", 16); HUES.put("cherry", 350);
+        HUES.put("red", 2); HUES.put("pink", 333); HUES.put("lilac", 272);
+        HUES.put("sky", 205); HUES.put("mint", 160); HUES.put("peach", 16);
     }
-    private static final String[] ALIASES = {".MainActivity", ".NotPinky", ".NonPinky"};
 
     private WebView web;
     private FrameLayout root;
@@ -70,10 +67,10 @@ public class PanelActivity extends Activity {
         s.setDomStorageEnabled(true);
         s.setTextZoom(100);
         s.setSupportZoom(false);
-        s.setUserAgentString(s.getUserAgentString() + " PinkyPanelApp/2.1");
+        s.setUserAgentString(s.getUserAgentString() + " AstralPanelApp/3.0");
         CookieManager.getInstance().setAcceptCookie(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, false);
-        web.addJavascriptInterface(new Bridge(), "PinkyApp");
+        web.addJavascriptInterface(new Bridge(), "AstralApp");
 
         web.setWebChromeClient(new WebChromeClient() {
             @Override
@@ -146,7 +143,7 @@ public class PanelActivity extends Activity {
     private String lang() { return prefs.getString("lang", null); }
     private boolean en() { return "en".equals(lang()); }
     private String t(String it, String en) { return en() ? en : it; }
-    private String accent() { String a = prefs.getString("accent", "pink"); return HUES.containsKey(a) ? a : "pink"; }
+    private String accent() { String a = prefs.getString("accent", "red"); return HUES.containsKey(a) ? a : "red"; }
     private int hue() { return HUES.get(accent()); }
     private boolean night() {
         return (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
@@ -172,20 +169,6 @@ public class PanelActivity extends Activity {
         } else {
             View d = getWindow().getDecorView();
             d.setSystemUiVisibility(night() ? 0 : View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
-        }
-    }
-
-    /** Quale ingresso del launcher deve essere attivo: rosa = "Pinky Panel", altrimenti "(not)"/"(non)". */
-    private void applyLauncherName() {
-        String want = "pink".equals(accent()) ? ALIASES[0] : en() ? ALIASES[1] : ALIASES[2];
-        PackageManager pm = getPackageManager();
-        for (String a : ALIASES) {
-            ComponentName cn = new ComponentName(this, getPackageName() + a);
-            int state = a.equals(want) ? PackageManager.COMPONENT_ENABLED_STATE_ENABLED : PackageManager.COMPONENT_ENABLED_STATE_DISABLED;
-            try {
-                if (pm.getComponentEnabledSetting(cn) != state)
-                    pm.setComponentEnabledSetting(cn, state, PackageManager.DONT_KILL_APP);
-            } catch (Exception ignored) { }
         }
     }
 
@@ -223,7 +206,7 @@ public class PanelActivity extends Activity {
 
         @JavascriptInterface
         public String version() {
-            return "2.1.0";
+            return "3.0.0";
         }
 
         @JavascriptInterface
@@ -265,7 +248,7 @@ public class PanelActivity extends Activity {
     }
 
     private String brand() {
-        return "pink".equals(accent()) ? "Pinky Panel" : t("(non) Pinky Panel", "(not) Pinky Panel");
+        return "Astral Panel";
     }
 
     private void showSetup() {
@@ -274,14 +257,14 @@ public class PanelActivity extends Activity {
         if (lang() == null) {
             html = "<!DOCTYPE html><html><head>" + style() + "</head><body><div class='c'><div class='k'></div><h1>" + brand() + "</h1>"
                 + "<p>Scegli la lingua &middot; Choose your language</p>"
-                + "<button onclick=\"PinkyApp.setLang('it')\">Italiano</button><button onclick=\"PinkyApp.setLang('en')\">English</button></div></body></html>";
+                + "<button onclick=\"AstralApp.setLang('it')\">Italiano</button><button onclick=\"AstralApp.setLang('en')\">English</button></div></body></html>";
         } else {
             String cur = panelUrl == null ? "" : panelUrl.replaceAll("/$", "");
-            html = "<!DOCTYPE html><html lang='" + lang() + "'><head>" + style() + "</head><body><form class='c' onsubmit='event.preventDefault();PinkyApp.setPanelUrl(document.getElementById(\"u\").value)'>"
+            html = "<!DOCTYPE html><html lang='" + lang() + "'><head>" + style() + "</head><body><form class='c' onsubmit='event.preventDefault();AstralApp.setPanelUrl(document.getElementById(\"u\").value)'>"
                 + "<div class='k'></div><h1>" + brand() + "</h1><p>" + t("Scrivi l'indirizzo del tuo pannello, quello che usi nel browser.", "Type your panel's address, the one you use in the browser.") + "</p>"
                 + "<input id='u' type='url' inputmode='url' autocapitalize='off' autocomplete='url' placeholder='" + t("https://mioserver.it", "https://myserver.com") + "' value='" + cur.replace("'", "") + "' required>"
                 + "<button>" + t("Collega", "Connect") + "</button>"
-                + "<p style='font-size:14px'>" + t("Non hai ancora un pannello? Trovi le istruzioni su", "Don't have a panel yet? Instructions at") + " github.com/gigaastral/pinky-panel</p></form></body></html>";
+                + "<p style='font-size:14px'>" + t("Non hai ancora un pannello? Trovi le istruzioni su", "Don't have a panel yet? Instructions at") + " github.com/gigaastral/astral-panel</p></form></body></html>";
         }
         web.loadDataWithBaseURL("about:blank", html, "text/html", "utf-8", null);
     }
@@ -292,7 +275,7 @@ public class PanelActivity extends Activity {
             + "<h1>" + t("Pannello non raggiungibile", "Panel unreachable") + "</h1><p>"
             + t("Controlla la connessione. Se la macchina del server &egrave; spenta, accendila dal sito del tuo hosting.",
                 "Check your connection. If the server machine is off, turn it on from your hosting provider's website.") + "</p>"
-            + "<a class='b' href='" + panelUrl + "'>" + t("Riprova", "Try again") + "</a><button class='s' onclick='PinkyApp.openSetup()'>"
+            + "<a class='b' href='" + panelUrl + "'>" + t("Riprova", "Try again") + "</a><button class='s' onclick='AstralApp.openSetup()'>"
             + t("Cambia indirizzo", "Change address") + "</button></div></body></html>";
         web.loadDataWithBaseURL("about:blank", html, "text/html", "utf-8", null);
     }
@@ -339,13 +322,6 @@ public class PanelActivity extends Activity {
         CookieManager.getInstance().flush();
         web.onPause();
         super.onPause();
-    }
-
-    @Override
-    protected void onStop() {
-        super.onStop();
-        // Il nome nel launcher si cambia quando l'app va in secondo piano, così non interrompe niente.
-        applyLauncherName();
     }
 
     @Override

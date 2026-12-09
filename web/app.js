@@ -38,7 +38,7 @@ const fmtB=b=>!b?'0 B':b>=1073741824?(b/1073741824).toFixed(1)+' GB':b>=1048576?
 const fmtUp=s=>{const d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60);return d?T('{0} g {1} h',d,h):h?T('{0} h {1} min',h,m):T('{0} min',m)};
 const fmtT=t=>new Date(t*1000).toLocaleString(L.locale(),{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
 const memB=m=>{const n=parseInt(m);return /G$/.test(m)?n*1073741824:n*1048576};
-const store={get(k,d){try{return JSON.parse(localStorage.getItem('pinky.'+k))??d}catch{return d}},set(k,v){try{localStorage.setItem('pinky.'+k,JSON.stringify(v))}catch{}}};
+const store={get(k,d){try{return JSON.parse(localStorage.getItem('astral.'+k))??d}catch{return d}},set(k,v){try{localStorage.setItem('astral.'+k,JSON.stringify(v))}catch{}}};
 
 const A={me:null,timers:[],srv:null,sid:null,ov:null};
 function every(fn,ms){fn();A.timers.push(setInterval(()=>{if(!document.hidden)fn()},ms))}
@@ -47,7 +47,7 @@ function clearTimers(){A.timers.forEach(clearInterval);A.timers=[]}
 function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('show');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('show'),2800)}
 async function api(path,body){
   const h={'X-Lang':L.lang||'it'};
-  const o=body===undefined?{headers:h}:{method:'POST',headers:{...h,'Content-Type':'application/json','X-Pinky':'1'},body:JSON.stringify(body)};
+  const o=body===undefined?{headers:h}:{method:'POST',headers:{...h,'Content-Type':'application/json','X-Astral':'1'},body:JSON.stringify(body)};
   let r;try{r=await fetch(path,{credentials:'same-origin',...o})}catch{throw new Error(T('Pannello non raggiungibile'))}
   if(r.status===401&&path!=='/api/login'){showLogin();throw new Error(T('Serve il login'))}
   const j=await r.json().catch(()=>({}));
@@ -72,7 +72,7 @@ function ask(title,label,value,fn,hint=''){
 
 /* ---------- aspetto: nome, lingua al primo avvio ---------- */
 function paintBrand(){const t=L.brand(A.me&&A.me.title);document.title=t;$('#ltitle').textContent=t;$('#langpick h1').textContent=L.brand();if(A.me&&parse().v==='home')$('#title').textContent=t}
-window.addEventListener('pinkylook',paintBrand);
+window.addEventListener('astrallook',paintBrand);
 function pickLang(){return new Promise(res=>{const p=$('#langpick');p.hidden=false;
   $('#langs').innerHTML=Object.entries(L.LANGS).map(([k,n])=>`<button class="btn" data-l="${k}">${esc(n)}</button>`).join('');
   $$('[data-l]',p).forEach(b=>b.onclick=()=>{L.setLang(b.dataset.l);p.hidden=true;res()})})}
@@ -214,7 +214,7 @@ function overview(v,sid){
 /* console dal vivo */
 const CHAT=/<[^>]+>|joined the game|left the game|issued server command|advancement|was slain|died|fell|drowned|blew up|\[Server\]/;
 function lineHtml(l){
-  const cls=/^> /.test(l)?'c':/\[Pinky Panel\]/.test(l)?'p':/ERROR|Exception|SEVERE/.test(l)?'e':/WARN/.test(l)?'w':CHAT.test(l)?'ch':'';
+  const cls=/^> /.test(l)?'c':/\[Astral Panel\]/.test(l)?'p':/ERROR|Exception|SEVERE/.test(l)?'e':/WARN/.test(l)?'w':CHAT.test(l)?'ch':'';
   const m=l.match(/^(\[[^\]]*\])(.*)$/);return `<div class="${cls}">${m?`<span class="ts">${esc(m[1])}</span>${esc(m[2])}`:esc(l)}</div>`}
 function consoleView(v,sid){
   v.innerHTML=`<div class="note" id="offnote" hidden>${T('Il server è spento: i comandi funzionano quando è acceso.')}</div>
@@ -318,7 +318,7 @@ function filesView(v,sid){
     },true)};
   const uploadAll=async fs=>{const box=$('#upl');
     for(const f of fs){box.innerHTML=meter(T('Carico {0}',f.name),0,'0%');
-      try{await new Promise((res,rej)=>{const x=new XMLHttpRequest();x.open('POST',`${base}/upload?path=${enc(path)}&name=${enc(f.name)}`);x.setRequestHeader('X-Pinky','1');x.setRequestHeader('X-Lang',L.lang||'it');
+      try{await new Promise((res,rej)=>{const x=new XMLHttpRequest();x.open('POST',`${base}/upload?path=${enc(path)}&name=${enc(f.name)}`);x.setRequestHeader('X-Astral','1');x.setRequestHeader('X-Lang',L.lang||'it');
         x.upload.onprogress=e=>{if(e.total)box.innerHTML=meter(T('Carico {0}',f.name),100*e.loaded/e.total,Math.round(100*e.loaded/e.total)+'%')};
         x.onload=()=>{if(x.status===200)res();else{let m=T('Errore {0}',x.status);try{m=T(JSON.parse(x.responseText).error)}catch{}rej(new Error(m))}};
         x.onerror=()=>rej(new Error(T('Caricamento interrotto')));x.send(f)})}catch(e){toast(f.name+': '+e.message)}}
@@ -480,7 +480,7 @@ function admin(v,tab){
     v.innerHTML=top+`<div class="card audit"><h2>${T('Registro attività')}</h2>${r.entries.length?r.entries.map(e=>`<div class="list-row"><span class="grow"><b>${esc(e.user)}</b> · ${esc(e.action)}${e.server?` · <span class="tag">${esc(e.server)}</span>`:''}<span class="sub">${fmtT(e.t)}${e.detail?' · '+esc(e.detail):''}</span></span></div>`).join(''):`<div class="empty">${T('Ancora niente')}</div>`}</div>`});
   return api('/api/panel').then(r=>{
     v.innerHTML=top+`<form class="card" id="pf"><h2>${T('Pannello')}</h2><label class="f"><span>${T('Nome del pannello')}</span><input type="text" id="ptitle" value="${esc(r.title)}" maxlength="40"></label><button class="btn pri wide">${T('Salva')}</button></form>
-      <div class="card"><h2>${T('Informazioni')}</h2><div class="meta">${T('Pinky Panel {0}',esc(r.version))}<br>${T('Dati in ')}<code>${esc(r.data)}</code><br><a href="https://github.com/gigaastral/pinky-panel" target="_blank" rel="noopener">${T('Progetto su GitHub')}</a></div></div>`;
+      <div class="card"><h2>${T('Informazioni')}</h2><div class="meta">${T('Astral Panel {0}',esc(r.version))}<br>${T('Dati in ')}<code>${esc(r.data)}</code><br><a href="https://github.com/gigaastral/astral-panel" target="_blank" rel="noopener">${T('Progetto su GitHub')}</a></div></div>`;
     $('#pf').onsubmit=e=>{e.preventDefault();act('/api/panel',{title:$('#ptitle').value},T('Salvato')).then(r=>{A.me.title=r.title;paintBrand()})}});
 }
 function editUser(u,r,done){const isNew=!u;u=u||{name:'',admin:false,servers:{}};
@@ -505,15 +505,15 @@ function account(v){
   <div class="card"><h2>${T('Aspetto')}</h2>
     <div class="section-title">${T('Lingua')}</div><div class="chips">${Object.entries(L.LANGS).map(([k,n])=>`<button class="chip" data-lang="${k}" aria-pressed="${k===(L.lang||'it')}">${esc(n)}</button>`).join('')}</div>
     <div class="section-title">${T('Colore')}</div><div class="swatches">${Object.entries(L.ACCENTS).map(([k,n])=>`<button class="sw" data-acc="${k}" aria-pressed="${k===L.accent}" style="--h:${L.HUES[k]}"><i></i>${esc(T(n))}</button>`).join('')}</div>
-    <p class="meta" style="margin-bottom:0">${T('Lontano dal rosa, il pannello cambia nome.')}</p></div>
+    </div>
   <form class="card" id="pwf"><h2>${T('Cambia password')}</h2><label class="f"><span>${T('Password attuale')}</span><input type="password" id="op" autocomplete="current-password" required></label>
   <label class="f"><span>${T('Nuova password')}</span><input type="password" id="np" autocomplete="new-password" minlength="8" required></label><button class="btn pri wide">${T('Cambia password')}</button></form>
-  <div class="card"><h2>${T('App sul telefono')}</h2>${window.PinkyApp?`<p class="meta" style="margin-top:0">${T("Stai usando l'app Android.")}</p><button class="btn wide" id="chg">${T('Collega un altro pannello')}</button>`:`<p class="meta" style="margin-top:0">${T("Su Android puoi usare l'app Pinky Panel, oppure dal browser: menu ⋮ › «Installa app». Su iPhone: Condividi › «Aggiungi alla schermata Home».")}</p>`}</div>
+  <div class="card"><h2>${T('App sul telefono')}</h2>${window.AstralApp?`<p class="meta" style="margin-top:0">${T("Stai usando l'app Android.")}</p><button class="btn wide" id="chg">${T('Collega un altro pannello')}</button>`:`<p class="meta" style="margin-top:0">${T("Su Android puoi usare l'app Astral Panel, oppure dal browser: menu ⋮ › «Installa app». Su iPhone: Condividi › «Aggiungi alla schermata Home».")}</p>`}</div>
   <div class="grid2"><button class="btn" id="lo">${T('Esci')}</button><button class="btn bad" id="loa">${T('Esci ovunque')}</button></div>`;
   $$('[data-lang]',v).forEach(b=>b.onclick=()=>{L.setLang(b.dataset.lang);render()});
   $$('[data-acc]',v).forEach(b=>b.onclick=()=>{L.setAccent(b.dataset.acc);$$('[data-acc]',v).forEach(x=>x.setAttribute('aria-pressed',x===b))});
   $('#pwf').onsubmit=e=>{e.preventDefault();act('/api/me',{old_password:$('#op').value,new_password:$('#np').value},T('Password cambiata')).then(()=>{$('#op').value=$('#np').value=''})};
-  if(window.PinkyApp)$('#chg').onclick=()=>window.PinkyApp.openSetup();
+  if(window.AstralApp)$('#chg').onclick=()=>window.AstralApp.openSetup();
   $('#lo').onclick=()=>api('/api/logout',{}).finally(()=>{A.me=null;showLogin()});
   $('#loa').onclick=()=>confirm2(T('Uscire ovunque?'),T('Dovrai rifare il login su ogni dispositivo, compreso questo.'),T('Esci ovunque'),'bad',()=>api('/api/me',{logout_all:true}).finally(()=>{A.me=null;showLogin()}));
 }

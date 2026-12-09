@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Pinky Panel: pannello per server Minecraft, pensato per il telefono.
+"""Astral Panel: pannello per server Minecraft, pensato per il telefono.
 
-  python3 pinky.py                      avvia il pannello
-  python3 pinky.py --demo               prova l'interfaccia con server finti (utente admin, password demo)
-  python3 pinky.py add-admin NOME       crea o aggiorna un amministratore (chiede la password)
-  python3 pinky.py import CARTELLA [nome] [memoria]   aggiunge un server esistente
-  python3 pinky.py config chiave=valore ...           es. bind=127.0.0.1 port=8765 behind_proxy=true
+  python3 astral.py                      avvia il pannello
+  python3 astral.py --demo               prova l'interfaccia con server finti (utente admin, password demo)
+  python3 astral.py add-admin NOME       crea o aggiorna un amministratore (chiede la password)
+  python3 astral.py import CARTELLA [nome] [memoria]   aggiunge un server esistente
+  python3 astral.py config chiave=valore ...           es. bind=127.0.0.1 port=8765 behind_proxy=true
 """
 import getpass
 import os
@@ -58,7 +58,7 @@ def main():
         import demo
         demo.install()
     elif not auth.users():
-        sys.exit("Nessun utente: crea un amministratore con  python3 pinky.py add-admin NOME")
+        sys.exit("Nessun utente: crea un amministratore con  python3 astral.py add-admin NOME")
     else:
         for s in servers.all_servers():
             try:
@@ -70,7 +70,7 @@ def main():
     c = store.config()
     srv = ThreadingHTTPServer((c["bind"], int(c["port"])), web.Handler)
     srv.daemon_threads = True
-    print(f"Pinky Panel {store.VERSION} su http://{c['bind']}:{c['port']}"
+    print(f"Astral Panel {store.VERSION} su http://{c['bind']}:{c['port']}"
           + ("  (demo: utente admin, password demo)" if store.DEMO else ""), flush=True)
     srv.serve_forever()
 

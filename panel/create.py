@@ -179,7 +179,7 @@ def create(job, form, user):
         download(download_url(kind, v), os.path.join(d, jar), job)
     job.step(90, "Preparo i file…")
     with open(os.path.join(d, "eula.txt"), "w") as f:
-        f.write("# Accettata da " + user + " tramite Pinky Panel\neula=true\n")
+        f.write("# Accettata da " + user + " tramite Astral Panel\neula=true\n")
     mc.write_props(d, {"server-port": port, "motd": (form.get("motd") or name).replace("\n", " ")[:59],
                        "enable-rcon": "false", "max-players": int(form.get("max_players") or 10)})
     cfg = store.config()

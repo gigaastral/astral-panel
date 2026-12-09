@@ -2,17 +2,17 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="it.pinky.panel"
     android:versionCode="3"
-    android:versionName="2.1.0">
+    android:versionName="3.0.0">
 
     <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="37" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
     <application
-        android:label="Pinky Panel"
+        android:label="Astral Panel"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
-        android:theme="@style/Pinky"
+        android:theme="@style/Astral"
         android:allowBackup="true"
         android:usesCleartextTraffic="true">
         <activity
@@ -22,36 +22,13 @@
             android:windowSoftInputMode="adjustResize"
             android:launchMode="singleTask" />
 
-        <!-- Tre ingressi nel launcher: uno solo è attivo. Lontano dal rosa l'app non è più "Pinky".
-             .MainActivity resta il nome di prima, così l'icona sulla home sopravvive all'aggiornamento. -->
+        <!-- .MainActivity resta il nome di prima, così l'icona sulla home sopravvive all'aggiornamento. -->
         <activity-alias
             android:name=".MainActivity"
             android:targetActivity=".PanelActivity"
-            android:label="Pinky Panel"
+            android:label="Astral Panel"
             android:exported="true"
             android:enabled="true">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity-alias>
-        <activity-alias
-            android:name=".NotPinky"
-            android:targetActivity=".PanelActivity"
-            android:label="(not) Pinky Panel"
-            android:exported="true"
-            android:enabled="false">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity-alias>
-        <activity-alias
-            android:name=".NonPinky"
-            android:targetActivity=".PanelActivity"
-            android:label="(non) Pinky Panel"
-            android:exported="true"
-            android:enabled="false">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

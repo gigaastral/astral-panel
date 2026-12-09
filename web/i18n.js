@@ -3,14 +3,14 @@
    Per aggiungere una lingua: un nuovo dizionario in DICTS (+ PATTERNS) e una voce in LANGS. */
 (()=>{
 const LANGS={it:'Italiano',en:'English'};
-const ACCENTS={pink:'Rosa',lilac:'Lilla',sky:'Azzurro',mint:'Menta',peach:'Pesca',cherry:'Ciliegia'};
-const HUES={pink:333,lilac:272,sky:205,mint:160,peach:16,cherry:350};
-const app=()=>window.PinkyApp;
-const ls={get:k=>{try{return localStorage.getItem('pinky.'+k)}catch{return null}},set:(k,v)=>{try{localStorage.setItem('pinky.'+k,v)}catch{}}};
+const ACCENTS={red:'Rosso',pink:'Rosa',lilac:'Lilla',sky:'Azzurro',mint:'Menta',peach:'Pesca'};
+const HUES={red:2,pink:333,lilac:272,sky:205,mint:160,peach:16};
+const app=()=>window.AstralApp;
+const ls={get:k=>{try{return localStorage.getItem('astral.'+k)}catch{return null}},set:(k,v)=>{try{localStorage.setItem('astral.'+k,v)}catch{}}};
 const fromApp=f=>{try{const a=app();return a&&a[f]?a[f]()||null:null}catch{return null}};
 
 let lang=fromApp('getLang')||ls.get('lang');if(lang&&!LANGS[lang])lang=null;
-let accent=fromApp('getAccent')||ls.get('accent')||'pink';if(!ACCENTS[accent])accent='pink';
+let accent=fromApp('getAccent')||ls.get('accent')||'red';if(!ACCENTS[accent])accent='red';
 
 const EN={
 // generali
@@ -109,7 +109,7 @@ const EN={
 'Nessun server':'No servers','Nuovo utente':'New user','Java installati':'Installed Java','Nessuno trovato':'None found','Installa':'Install',
 'Minecraft 26.x vuole Java 25, dalla 1.20.5 alla 1.21.x Java 21, dalla 1.18 alla 1.20.4 Java 17.':'Minecraft 26.x needs Java 25, 1.20.5–1.21.x Java 21, 1.18–1.20.4 Java 17.',
 'Installazione avviata':'Install started','Registro attività':'Activity log','Ancora niente':'Nothing yet','Nome del pannello':'Panel name',
-'Pinky Panel {0}':'Pinky Panel {0}','Dati in ':'Data in ','Progetto su GitHub':'Project on GitHub',
+'Astral Panel {0}':'Astral Panel {0}','Dati in ':'Data in ','Progetto su GitHub':'Project on GitHub',
 'Nuova password':'New password','almeno 8 caratteri':'at least 8 characters','lascia vuoto per non cambiarla':'leave empty to keep it','Amministratore':'Admin',
 'Può fare tutto, anche creare server e gestire utenti':'Can do everything, including creating servers and managing users','Non ci sono ancora server.':'There are no servers yet.',
 'Chi vede un server ne vede sempre lo stato. Con «File» o «Impostazioni» può far girare codice sul server: dallo solo a persone fidate.':'Anyone who can see a server can always see its status. «Files» or «Settings» allow running code on the server: only grant them to people you trust.',
@@ -118,11 +118,10 @@ const EN={
 // account
 'Utente':'User','Cambia password':'Change password','Password attuale':'Current password','Password cambiata':'Password changed','App sul telefono':'Phone app',
 "Stai usando l'app Android.":"You're using the Android app.",'Collega un altro pannello':'Connect another panel',
-"Su Android puoi usare l'app Pinky Panel, oppure dal browser: menu ⋮ › «Installa app». Su iPhone: Condividi › «Aggiungi alla schermata Home».":'On Android you can use the Pinky Panel app, or from the browser: menu ⋮ › «Install app». On iPhone: Share › «Add to Home Screen».',
+"Su Android puoi usare l'app Astral Panel, oppure dal browser: menu ⋮ › «Installa app». Su iPhone: Condividi › «Aggiungi alla schermata Home».":'On Android you can use the Astral Panel app, or from the browser: menu ⋮ › «Install app». On iPhone: Share › «Add to Home Screen».',
 'Esci':'Log out','Esci ovunque':'Log out everywhere','Uscire ovunque?':'Log out everywhere?','Dovrai rifare il login su ogni dispositivo, compreso questo.':"You'll need to log in again on every device, including this one.",
-'Aspetto':'Appearance','Lingua':'Language','Colore':'Colour','(non) Pinky Panel':'(not) Pinky Panel',
-'Lontano dal rosa, il pannello cambia nome.':'Stray from pink and the panel changes its name.',
-'Rosa':'Pink','Lilla':'Lilac','Azzurro':'Sky','Menta':'Mint','Pesca':'Peach','Ciliegia':'Cherry',
+'Aspetto':'Appearance','Lingua':'Language','Colore':'Colour',
+'Rosa':'Pink','Lilla':'Lilac','Azzurro':'Sky','Menta':'Mint','Pesca':'Peach','Rosso':'Red',
 // messaggi del server
 'Server non trovato':'Server not found','Memoria non valida: usa per esempio 2G o 1536M':'Invalid memory: use e.g. 2G or 1536M',
 'Gli argomenti Java devono iniziare con un trattino, es. -XX:+UseG1GC':'Java arguments must start with a dash, e.g. -XX:+UseG1GC',
@@ -168,15 +167,14 @@ const locale=()=>lang==='en'?'en-GB':'it-IT';
 
 function setLang(l){lang=l;ls.set('lang',l);try{app()&&app().setLang&&app().setLang(l)}catch{}applyLook()}
 function setAccent(a){accent=a;ls.set('accent',a);try{app()&&app().setAccent&&app().setAccent(a)}catch{}applyLook()}
-/* «Pinky Panel» smette di essere pinky se non è rosa */
-const brand=t=>accent!=='pink'&&(!t||t==='Pinky Panel')?T('(non) Pinky Panel'):(t||'Pinky Panel');
+const brand=t=>t||'Astral Panel';
 function applyLook(){const h=document.documentElement;h.lang=lang||'it';
-  if(accent==='pink')delete h.dataset.accent;else h.dataset.accent=accent;
-  const m=document.querySelector('meta[name=theme-color]');m&&(m.content=`hsl(${HUES[accent]} 100% 65%)`);
+  if(accent==='red')delete h.dataset.accent;else h.dataset.accent=accent;
+  const m=document.querySelector('meta[name=theme-color]');m&&(m.content=`hsl(${HUES[accent]} 100% 60%)`);
   document.querySelectorAll('[data-t]').forEach(e=>e.textContent=T(e.dataset.t));
   document.querySelectorAll('[data-tp]').forEach(e=>e.placeholder=T(e.dataset.tp));
   document.querySelectorAll('[data-ta]').forEach(e=>e.setAttribute('aria-label',T(e.dataset.ta)));
-  window.dispatchEvent(new Event('pinkylook'))}
+  window.dispatchEvent(new Event('astrallook'))}
 
 window.I18N={LANGS,ACCENTS,HUES,T,locale,setLang,setAccent,brand,applyLook,get lang(){return lang},get accent(){return accent}};
 window.T=T;
