@@ -183,12 +183,19 @@ PY
   # ---------- 6. HTTPS ----------
   IP=$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for(i=1;i<NF;i++) if($i=="src"){print $(i+1); exit}}')
   HTTPS=0
+  # IP di rete locale (casa, LAN, CGNAT): Let's Encrypt non lo raggiunge, sslip.io non può funzionare
+  LAN=0
+  case "$IP" in 10.*|192.168.*|172.1[6-9].*|172.2[0-9].*|172.3[01].*|100.6[4-9].*|100.[7-9][0-9].*|100.1[01][0-9].*|100.12[0-7].*|"") LAN=1;; esac
   if [ -f /etc/caddy/Caddyfile ] && grep -q "reverse_proxy 127.0.0.1:$PORT" /etc/caddy/Caddyfile; then
     HTTPS=1; HOST=$(head -n1 /etc/caddy/Caddyfile | awk '{print $1}')
     say "HTTPS già attivo su $HOST"
-  elif ok "Attivo HTTPS (consigliato: protegge le password e permette di installare l'app)?"; then
-    DOM=$(ask "Hai un dominio che punta a questa macchina? Scrivilo, oppure Invio per un indirizzo gratuito" "${IP//./-}.sslip.io")
-    if ss -ltnp '( sport = :80 or sport = :443 )' 2>/dev/null | grep -v caddy | grep -q LISTEN; then
+  elif { [ $LAN = 1 ] && warn "Questa macchina ha un indirizzo di rete locale ($IP): l'HTTPS funziona solo con un tuo dominio raggiungibile da Internet (porte 80 e 443 aperte sul router)." && ok "Attivo comunque HTTPS?" N; } ||
+       { [ $LAN = 0 ] && ok "Attivo HTTPS (consigliato: protegge le password e permette di installare l'app)?"; }; then
+    if [ $LAN = 1 ]; then DOM=$(ask "Il tuo dominio (Invio per lasciar perdere)" "")
+    else DOM=$(ask "Hai un dominio che punta a questa macchina? Scrivilo, oppure Invio per un indirizzo gratuito" "${IP//./-}.sslip.io"); fi
+    if [ -z "$DOM" ]; then
+      warn "Niente HTTPS: il pannello sarà su http://$IP:$PORT"
+    elif ss -ltnp '( sport = :80 or sport = :443 )' 2>/dev/null | grep -v caddy | grep -q LISTEN; then
       warn "Le porte 80/443 sono usate da un altro programma: salto HTTPS"
     else
       say "Installo Caddy (certificato HTTPS automatico)…"
