@@ -393,12 +393,13 @@ def sampler():
 
 
 # ---------- accensione ----------
-def power(s, action, warn=False, user=None):
+def power(s, action, warn=False, user=None, lang="it"):
     """start, stop, restart, kill. Gira in un thread: avvisa i giocatori e ferma con calma."""
     x = st(s["id"])
     x["action"], x["msg"] = (action, time.time()), ""
-    console_note(s, f"[Pinky Panel] {dict(start='Avvio', stop='Arresto', restart='Riavvio', kill='Arresto forzato')[action]}"
-                    + (f" richiesto da {user}" if user else ""))
+    en = lang == "en"
+    names = dict(start="Start", stop="Stop", restart="Restart", kill="Force stop") if en else         dict(start="Avvio", stop="Arresto", restart="Riavvio", kill="Arresto forzato")
+    console_note(s, f"[Pinky Panel] {names[action]}" + ((" requested by " if en else " richiesto da ") + user if user else ""))
 
     def job():
         try:
@@ -408,9 +409,15 @@ def power(s, action, warn=False, user=None):
             if action in ("stop", "restart") and x["active"] == "active":
                 players = x["ping"]["players"] if x["ping"] else 0
                 if warn and players:
-                    word = "si riavvia" if action == "restart" else "si spegne"
-                    for msg, wait in ((f"Il server {word} tra 1 minuto", 30), (f"Il server {word} tra 30 secondi", 25),
-                                      (f"Il server {word} tra 5 secondi", 5)):
+                    if en:
+                        word = "restarts" if action == "restart" else "shuts down"
+                        steps = ((f"The server {word} in 1 minute", 30), (f"The server {word} in 30 seconds", 25),
+                                 (f"The server {word} in 5 seconds", 5))
+                    else:
+                        word = "si riavvia" if action == "restart" else "si spegne"
+                        steps = ((f"Il server {word} tra 1 minuto", 30), (f"Il server {word} tra 30 secondi", 25),
+                                 (f"Il server {word} tra 5 secondi", 5))
+                    for msg, wait in steps:
                         _try_send(s, "say " + msg)
                         time.sleep(wait)
                 _try_send(s, "stop")

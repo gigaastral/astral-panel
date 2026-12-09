@@ -67,6 +67,16 @@ Every server is a real `systemd` service: it survives panel restarts and updates
 | 📈 | **Stats** | CPU, RAM and player-count charts for every server and for the whole machine, over the last 24 hours. |
 | 📜 | **Audit log** | Who did what, and when. |
 | ⚙️ | **Easy settings** | Difficulty, game mode, PvP, whitelist, MOTD, memory, auto-start, restart-on-crash — no YAML required. |
+| 🌍 | **English & Italian** | Pick your language on first launch, switch anytime. In-game warnings follow it too. |
+| 🎨 | **Six colours** | Pink, lilac, sky, mint, peach or cherry — light and dark. |
+
+## 🎨 Not a fan of pink?
+
+Pick another colour from **My account › Appearance**. The whole panel follows — buttons, charts, even the grass block.
+
+<div align="center"><img src="docs/colors.png" alt="Pinky Panel in pink, lilac, sky, mint, peach and cherry" width="100%"></div>
+
+There's just one catch: stray from pink and it's not really *Pinky* anymore, so the panel quietly renames itself **(not) Pinky Panel** — in Italian, **(non) Pinky Panel**. On Android the app's name on your home screen changes too. 💅
 
 ## 🚀 Install in one command
 
@@ -93,7 +103,7 @@ The installer is friendly and asks before doing anything big. It will:
 
 <img src="docs/icon.png" align="right" width="96" alt="App icon">
 
-Grab **`PinkyPanel.apk`** from the [latest release](https://github.com/gigaastral/pinky-panel/releases/latest), open it on your phone and allow the install. On first launch, type your panel's address — that's it.
+Grab **`PinkyPanel.apk`** from the [latest release](https://github.com/gigaastral/pinky-panel/releases/latest), open it on your phone and allow the install. On first launch, choose your language and type your panel's address — that's it.
 
 The app supports file uploads and downloads, follows your system's light/dark theme and handles Android's predictive back gesture.
 
@@ -147,7 +157,7 @@ panel/            the backend — Python standard library only
 ├── scheduler.py  scheduled tasks
 ├── auth.py       users, sessions, permissions, audit log
 └── web.py        HTTP API & static files
-web/              the UI — HTML, CSS and vanilla JS, no framework
+web/              the UI — HTML, CSS and vanilla JS, no framework (translations in i18n.js)
 android/          the Android app — Java, built without Gradle
 install.sh        the installer / updater
 ```
@@ -200,7 +210,7 @@ rm -rf /var/lib/pinky
 
 ## ❓ FAQ
 
-**Is the interface in English?** — Not yet: the UI is currently in Italian 🇮🇹. Translations are very welcome!
+**Which languages are there?** — English 🇬🇧 and Italian 🇮🇹. Adding one is a single dictionary in `web/i18n.js` — translations are very welcome!
 
 **Can I use it next to another panel?** — Yes, as long as they don't manage the same server folder.
 

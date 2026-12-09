@@ -1,0 +1,184 @@
+'use strict';
+/* Lingua e colore. I testi nel codice sono in italiano: T() li traduce con il dizionario qui sotto.
+   Per aggiungere una lingua: un nuovo dizionario in DICTS (+ PATTERNS) e una voce in LANGS. */
+(()=>{
+const LANGS={it:'Italiano',en:'English'};
+const ACCENTS={pink:'Rosa',lilac:'Lilla',sky:'Azzurro',mint:'Menta',peach:'Pesca',cherry:'Ciliegia'};
+const HUES={pink:333,lilac:272,sky:205,mint:160,peach:16,cherry:350};
+const app=()=>window.PinkyApp;
+const ls={get:k=>{try{return localStorage.getItem('pinky.'+k)}catch{return null}},set:(k,v)=>{try{localStorage.setItem('pinky.'+k,v)}catch{}}};
+const fromApp=f=>{try{const a=app();return a&&a[f]?a[f]()||null:null}catch{return null}};
+
+let lang=fromApp('getLang')||ls.get('lang');if(lang&&!LANGS[lang])lang=null;
+let accent=fromApp('getAccent')||ls.get('accent')||'pink';if(!ACCENTS[accent])accent='pink';
+
+const EN={
+// generali
+'Pannello non raggiungibile':'Panel unreachable','Serve il login':'Please log in','Errore {0}':'Error {0}','Errore':'Error','Fatto':'Done',
+'Annulla':'Cancel','Chiudi':'Close','Salva':'Save','Elimina':'Delete','Conferma':'Confirm','Invia':'Send','Crea':'Create','Rinomina':'Rename',
+'Scarica':'Download','Modifica':'Edit','Aggiungi':'Add','Carico…':'Loading…','Indietro':'Back',
+'Acceso':'Online','Spento':'Offline','Si sta avviando':'Starting','Si sta fermando':'Stopping','Arrestato per errore':'Crashed','Importato':'Imported',
+'{0} g {1} h':'{0} d {1} h','{0} h {1} min':'{0} h {1} min','{0} min':'{0} min','ora':'now',
+// login
+'I tuoi server Minecraft, in tasca':'Your Minecraft servers, in your pocket','Nome utente':'Username','Password':'Password','Entra':'Log in',
+'Pannello e utenti':'Panel and users','Il mio account':'My account',
+'Scegli la lingua':'Choose your language','Puoi cambiarla quando vuoi dal tuo account.':'You can change it anytime from your account.',
+// lavori e grafici
+'Attività in corso':'In progress','Creazione':'Creating','Errore: {0}':'Error: {0}',
+'Il grafico si riempie un punto al minuto':'The chart fills in one point per minute','Picco {0} · media {1}':'Peak {0} · average {1}',
+'Andamento':'History','6 ore':'6 hours','24 ore':'24 hours',
+// home
+'giocatori':'players','porta':'port','Ancora nessun server: creane uno!':'No servers yet: create one!',
+'Non hai ancora accesso a nessun server. Chiedi a un amministratore.':"You don't have access to any server yet. Ask an admin.",
+'Nuovo server':'New server','La macchina':'The machine','Memoria':'Memory','Disco':'Disk','{0} di {1}':'{0} of {1}','n/d':'n/a','Accesa da {0}':'Up for {0}',
+// server
+'Server':'Server','Console':'Console','Giocatori':'Players','File':'Files','Altro':'More',
+'Avvia':'Start','Riavvia':'Restart','Ferma':'Stop',"Forza l'arresto":'Force stop','Giorno':'Day','Sereno':'Clear','Messaggio':'Message',
+'Risorse':'Resources','RAM':'RAM','CPU':'CPU',
+'giocatori online · {0} · {1} ms':'players online · {0} · {1} ms','aspetto che il mondo si carichi…':'waiting for the world to load…',
+'guarda la console per capire cosa è successo':'check the console to see what happened','il server è spento':'the server is off',
+'{0}% della macchina':'{0}% of the machine','Acceso da {0} · ':'Up for {0} · ','porta {0}':'port {0}',
+'Avvio in corso…':'Starting…','Spegnimento in corso…':'Stopping…','Riavvio in corso…':'Restarting…','Arresto forzato':'Force-stopped',
+'Avvisa i giocatori un minuto prima':'Warn players a minute before','Scrive un messaggio in chat e aspetta 60 secondi':'Posts a chat message and waits 60 seconds',
+'Fermare {0}?':'Stop {0}?','Riavviare {0}?':'Restart {0}?','Il mondo viene salvato prima di spegnersi.':'The world is saved before shutting down.',
+'Ci vuole circa un minuto.':'It takes about a minute.',"Forzare l'arresto?":'Force stop?',
+'Il server viene chiuso subito, senza salvare. Usalo solo se è bloccato.':'The server is killed right away, without saving. Only use this if it is stuck.',
+'Forza':'Force','Fatto: {0}':'Done: {0}','Messaggio a tutti':'Message everyone','Messaggio inviato':'Message sent','Compare nella chat di gioco.':'Shows up in the in-game chat.',
+// console
+'Il server è spento: i comandi funzionano quando è acceso.':'The server is off: commands work when it is running.',
+'Solo chat e accessi':'Chat & joins only','Cerca':'Search','Nessuna riga ancora.':'No lines yet.','Comando, es. give Steve diamond 5':'Command, e.g. give Steve diamond 5',
+// giocatori
+'Online':'Online','Online ({0})':'Online ({0})','Whitelist e ban':'Whitelist & bans','Nome giocatore':'Player name',
+'Nessuno sta giocando in questo momento':'Nobody is playing right now','Il server è spento':'The server is off','Vuota':'Empty',
+'Whitelist':'Whitelist','Bannati':'Banned','Operatori':'Operators',
+'Togliere dalla whitelist':'Remove from whitelist','Togliere il ban':'Unban','Togliere i poteri da operatore':'Remove operator rights',
+'Sopravvivenza':'Survival','Creativa':'Creative','Avventura':'Adventure','Spettatore':'Spectator','Togli OP':'Remove OP','Rendi OP':'Make OP','Espelli':'Kick','Banna':'Ban',
+'Bannare {0}?':'Ban {0}?','Non potrà più entrare finché non togli il ban.':"They won't be able to join until you unban them.",
+'Nome non valido: solo lettere, numeri e _':'Invalid name: only letters, numbers and _',
+// file
+'Carica':'Upload','Cartella':'Folder','cartella':'folder','Cartella vuota':'Empty folder','Nuova cartella':'New folder','Nuovo file':'New file','nuovo.txt':'new.txt',
+'Apri e modifica':'Open & edit','Estrai qui':'Extract here','Archivio estratto':'Archive extracted','Rinominato':'Renamed','Eliminare {0}?':'Delete {0}?',
+'Non si può annullare. Se ti serve, fai prima un backup.':"This can't be undone. Make a backup first if you need one.",'Eliminato':'Deleted','Salvato':'Saved',
+'Carico {0}':'Uploading {0}','Caricamento interrotto':'Upload interrupted','Caricamento finito':'Upload complete',
+// altro
+'Backup':'Backup','Copie di sicurezza del mondo e dei file':'Safety copies of the world and files','Pianificazioni':'Schedules',
+'Riavvii, backup e comandi automatici':'Automatic restarts, backups and commands','Impostazioni':'Settings','Gioco, memoria, Java, avvio automatico':'Game, memory, Java, auto-start',
+'Nessuna altra sezione per il tuo account':'No other sections for your account','Informazioni':'About',
+'Tipo: {0}':'Type: {0}','Porta: {0}':'Port: {0}','Cartella: ':'Folder: ','Utente di sistema: {0}':'System user: {0}','Codice: {0}':'ID: {0}',
+// backup
+'tiene gli ultimi {0}':'keeps the last {0}','Crea un backup adesso':'Back up now','automatico':'automatic','manuale':'manual','Nessun backup ancora':'No backups yet',
+'Il backup si fa anche col server acceso: il salvataggio del mondo viene messo in pausa per qualche istante.':'Backups work while the server is running: world saving pauses for a moment.',
+'Backup avviato':'Backup started','Backup del {0}':'Backup from {0}','Ripristina questo backup':'Restore this backup','Ripristinare?':'Restore?',
+'Il server viene fermato e TUTTI i file attuali vengono sostituiti da quelli del backup. Quello che è successo dopo il backup si perde.':'The server is stopped and ALL current files are replaced by the backup. Anything that happened after the backup is lost.',
+'Ripristina':'Restore','Ripristino avviato':'Restore started','Eliminare il backup?':'Delete the backup?','Non si può annullare.':"This can't be undone.",'Backup eliminato':'Backup deleted',
+// pianificazioni
+'Lun':'Mon','Mar':'Tue','Mer':'Wed','Gio':'Thu','Ven':'Fri','Sab':'Sat','Dom':'Sun',
+'Ogni {0} ore':'Every {0} hours','Ogni ora':'Every hour','Ogni giorno':'Every day','{0} alle {1}':'{0} at {1}',' · ultima {0}':' · last {0}',' · in pausa':' · paused',
+'Niente di pianificato. Un buon inizio: un backup ogni notte.':'Nothing scheduled. A good start: a backup every night.','Nuova pianificazione':'New schedule',
+"Gli orari seguono l'ora della macchina server.":"Times follow the server machine's clock.",'Modifica pianificazione':'Edit schedule','Cosa fare':'What to do','Comando':'Command',
+'say Ricordatevi di votare!':'say Remember to vote!','A un orario':'At a time','Ogni tot ore':'Every few hours','Orario':'Time','Ogni quante ore':'Every how many hours',
+'Attiva':'Enabled','Esegui adesso':'Run now','Pianificazione salvata':'Schedule saved','Eliminata':'Deleted','Eseguita':'Done',
+'Accendi':'Start','Spegni':'Stop',
+// impostazioni
+'Il gioco':'The game','Nome nel pannello':'Name in the panel','Messaggio nella lista server (MOTD)':'Server list message (MOTD)','Giocatori massimi':'Max players','Porta':'Port',
+'Difficoltà':'Difficulty','Pacifica':'Peaceful','Facile':'Easy','Normale':'Normal','Difficile':'Hard','Modalità':'Game mode',
+'Distanza visiva':'View distance','chunk, 2-32':'chunks, 2-32','Distanza simulazione':'Simulation distance','chunk, 3-32':'chunks, 3-32',
+'Whitelist attiva':'Whitelist on','Entra solo chi è nella whitelist':'Only whitelisted players can join','PvP':'PvP','I giocatori possono colpirsi':'Players can hit each other',
+'Solo account originali':'Official accounts only','Disattivalo solo se sai cosa fai':'Only turn this off if you know what you are doing','Permetti il volo':'Allow flight',
+'Utile con certe mod e plugin':'Needed by some mods and plugins','Hardcore':'Hardcore','Blocchi comandi':'Command blocks','Protezione spawn':'Spawn protection','blocchi':'blocks',
+'Seme del mondo':'World seed','vale per i mondi nuovi':'applies to new worlds','Cartella del mondo':'World folder','Avvio':'Startup','Memoria massima':'Maximum memory',
+'es. 4G o 3584M':'e.g. 4G or 3584M','Memoria iniziale':'Initial memory','Java':'Java','Java {0} · {1}':'Java {0} · {1}',
+'Ti manca una versione? Installala da Pannello › Java':'Missing a version? Install it from Panel › Java','Come si avvia':'How it starts',
+'Con un file .jar':'With a .jar file','Con uno script (es. Forge, NeoForge)':'With a script (e.g. Forge, NeoForge)','File .jar':'.jar file','Script':'Script',
+'Argomenti Java extra':'Extra Java arguments','Facoltativi, es. -XX:+UseG1GC':'Optional, e.g. -XX:+UseG1GC','Automatismi':'Automation',
+'Accendi quando parte la macchina':'Start when the machine boots','Riaccendi se si blocca o va in crash':'Restart if it hangs or crashes','Backup da tenere':'Backups to keep',
+'I più vecchi vengono cancellati':'Older ones are deleted','Salva le impostazioni':'Save settings','Le modifiche valgono dal prossimo riavvio del server.':'Changes apply from the next server restart.',
+'Impostazioni salvate':'Settings saved','Zona pericolosa':'Danger zone','Elimina questo server':'Delete this server','Eliminare {0}?':'Delete {0}?',
+'Il server sparisce dal pannello. Spegnilo prima.':'The server disappears from the panel. Stop it first.','Cancella anche tutti i file':'Also delete all files',
+'Mondo, plugin e configurazioni. I backup restano.':'World, plugins and configs. Backups are kept.','Scrivi il nome del server per confermare':'Type the server name to confirm',
+'Il nome non corrisponde':"The name doesn't match",'Server eliminato':'Server deleted',
+// nuovo server
+'Solo gli amministratori possono creare server.':'Only admins can create servers.','Veloce, con i plugin':'Fast, with plugins','Quello ufficiale':'The official one',
+'Per le mod':'For mods','Paper con extra':'Paper with extras','Importa':'Import','Una cartella che hai già':'A folder you already have','Che server vuoi?':'What kind of server?',
+'Nome':'Name','Survival con gli amici':'Survival with friends','Versione di Minecraft':'Minecraft version','automatica':'automatic','MOTD':'MOTD','come il nome':'same as the name',
+"Accetto l'":'I accept the ','EULA di Minecraft':'Minecraft EULA','È obbligatoria per qualsiasi server':'Required for any server','Accendilo appena è pronto':'Start it when ready',
+'Cartella sul server':'Folder on the server','Quella che contiene server.properties':'The one containing server.properties','Crea il server':'Create server',
+'Server importato':'Server imported',"Per creare un server bisogna accettare l'EULA":'You need to accept the EULA to create a server',
+// amministrazione
+'Pannello':'Panel','Solo per amministratori.':'Admins only.','Utenti':'Users','Registro':'Log','Amministratore: può fare tutto':'Admin: can do everything',
+'Nessun server':'No servers','Nuovo utente':'New user','Java installati':'Installed Java','Nessuno trovato':'None found','Installa':'Install',
+'Minecraft 26.x vuole Java 25, dalla 1.20.5 alla 1.21.x Java 21, dalla 1.18 alla 1.20.4 Java 17.':'Minecraft 26.x needs Java 25, 1.20.5–1.21.x Java 21, 1.18–1.20.4 Java 17.',
+'Installazione avviata':'Install started','Registro attività':'Activity log','Ancora niente':'Nothing yet','Nome del pannello':'Panel name',
+'Pinky Panel {0}':'Pinky Panel {0}','Dati in ':'Data in ','Progetto su GitHub':'Project on GitHub',
+'Nuova password':'New password','almeno 8 caratteri':'at least 8 characters','lascia vuoto per non cambiarla':'leave empty to keep it','Amministratore':'Admin',
+'Può fare tutto, anche creare server e gestire utenti':'Can do everything, including creating servers and managing users','Non ci sono ancora server.':'There are no servers yet.',
+'Chi vede un server ne vede sempre lo stato. Con «File» o «Impostazioni» può far girare codice sul server: dallo solo a persone fidate.':'Anyone who can see a server can always see its status. «Files» or «Settings» allow running code on the server: only grant them to people you trust.',
+'Utente salvato':'User saved','Non potrà più entrare.':"They won't be able to log in anymore.",'Utente eliminato':'User deleted',
+'Accendere e spegnere':'Start and stop',
+// account
+'Utente':'User','Cambia password':'Change password','Password attuale':'Current password','Password cambiata':'Password changed','App sul telefono':'Phone app',
+"Stai usando l'app Android.":"You're using the Android app.",'Collega un altro pannello':'Connect another panel',
+"Su Android puoi usare l'app Pinky Panel, oppure dal browser: menu ⋮ › «Installa app». Su iPhone: Condividi › «Aggiungi alla schermata Home».":'On Android you can use the Pinky Panel app, or from the browser: menu ⋮ › «Install app». On iPhone: Share › «Add to Home Screen».',
+'Esci':'Log out','Esci ovunque':'Log out everywhere','Uscire ovunque?':'Log out everywhere?','Dovrai rifare il login su ogni dispositivo, compreso questo.':"You'll need to log in again on every device, including this one.",
+'Aspetto':'Appearance','Lingua':'Language','Colore':'Colour','(non) Pinky Panel':'(not) Pinky Panel',
+'Lontano dal rosa, il pannello cambia nome.':'Stray from pink and the panel changes its name.',
+'Rosa':'Pink','Lilla':'Lilac','Azzurro':'Sky','Menta':'Mint','Pesca':'Peach','Ciliegia':'Cherry',
+// messaggi del server
+'Server non trovato':'Server not found','Memoria non valida: usa per esempio 2G o 1536M':'Invalid memory: use e.g. 2G or 1536M',
+'Gli argomenti Java devono iniziare con un trattino, es. -XX:+UseG1GC':'Java arguments must start with a dash, e.g. -XX:+UseG1GC',
+'Il file di avvio deve essere un nome nella cartella del server':"The start file must be a name in the server's folder",'Porta non valida':'Invalid port',
+'Comando non valido':'Invalid command','Tipo di server sconosciuto':'Unknown server type','Il file scaricato è troppo piccolo: controlla tipo e versione':'The downloaded file is too small: check type and version',
+'Dai un nome al server':'Give the server a name',"Per creare un server bisogna accettare l'EULA di Minecraft":'You need to accept the Minecraft EULA to create a server',
+'Cerco il file del server…':'Looking for the server file…','Preparo i file…':'Preparing files…','Server creato':'Server created',
+"In quella cartella non vedo un server Minecraft (server.properties o .jar)":"I can't see a Minecraft server in that folder (server.properties or .jar)",
+'Questa cartella è già nel pannello':'This folder is already in the panel','Nome del backup non valido':'Invalid backup name','Backup non trovato':'Backup not found',
+'Salvo il mondo…':'Saving the world…','Fermo il server…':'Stopping the server…','Il server non si è fermato: riprova':"The server didn't stop: try again",
+'Sostituisco i file…':'Replacing files…','Ripristino completato: ora puoi riaccendere il server':'Restore complete: you can start the server again',
+'Percorso fuori dalla cartella del server':"Path outside the server's folder",'File non trovato':'File not found','Non è una cartella':'Not a folder',
+'File troppo grande da aprire qui: scaricalo':'File too big to open here: download it','Questo file non è di testo: puoi solo scaricarlo':"This isn't a text file: you can only download it",
+'È una cartella':"It's a folder",'Contenuto troppo grande':'Content too large','Esiste già un file con quel nome':'A file with that name already exists',
+"Non puoi cancellare la cartella del server":"You can't delete the server's folder",'Nome file non valido':'Invalid file name',
+'Azione sconosciuta':'Unknown action','Scrivi il comando da eseguire':'Type the command to run','Frequenza non valida':'Invalid frequency',
+'Scegli un orario (HH:MM) e almeno un giorno':'Pick a time (HH:MM) and at least one day','Backup automatico':'Automatic backup',
+'Richiesta troppo grande':'Request too large','JSON non valido':'Invalid JSON','Richiesta non valida':'Invalid request','Non trovato':'Not found',
+'Non hai il permesso per questa azione':"You don't have permission for this",'Solo gli amministratori possono farlo':'Only admins can do this',
+'La password attuale non è giusta':'The current password is wrong','Versione di Java non supportata':'Unsupported Java version','Non puoi eliminare te stesso':"You can't delete yourself",
+"C'è un ripristino in corso":'A restore is in progress','Nome giocatore o azione non validi':'Invalid player name or action','Scarica solo file, non cartelle':'Only files can be downloaded, not folders',
+'Metodo non valido':'Invalid method',"C'è già un backup o un ripristino in corso":'A backup or restore is already running','Ripristino':'Restore',
+'Questa porta è già usata da un altro server':'This port is already used by another server','Java non trovato su questa macchina':'Java not found on this machine',
+'Spegni il server prima di eliminarlo':'Stop the server before deleting it','Nome utente o password sbagliati':'Wrong username or password',
+'Nome utente: 2-32 caratteri tra lettere, numeri, _ . -':'Username: 2-32 characters among letters, numbers, _ . -','La password deve avere almeno 8 caratteri':'The password must be at least 8 characters',
+'Serve una password':'A password is required','Deve restare almeno un amministratore':'There must be at least one admin','Inizio…':'Starting…',
+};
+const PATTERNS={en:[
+[/^Troppi tentativi, riprova tra (\d+) min$/,'Too many attempts, try again in $1 min'],
+[/^Java (\d+) non disponibile con apt su questo sistema: (.*)$/s,'Java $1 is not available via apt on this system: $2'],[/^Java (\d+) installato$/,'Java $1 installed'],
+[/^Installo Java (\d+)$/,'Installing Java $1'],[/^Scarico… (\d+) di (\d+) MB$/,'Downloading… $1 of $2 MB'],[/^Scarico… (\d+) MB$/,'Downloading… $1 MB'],
+[/^La porta (\d+) è già usata da un altro server$/,'Port $1 is already used by another server'],[/^Comprimo… (\d+) di (\d+) MB$/,'Compressing… $1 of $2 MB'],
+[/^Backup creato \((\d+) MB\)$/,'Backup created ($1 MB)'],[/^Estraggo… (\d+) di (\d+) file$/,'Extracting… $1 of $2 files'],
+[/^Creo (.*)$/s,'Creating $1'],[/^Backup di (.*)$/s,'Backup of $1'],[/^Errore: (.*)$/s,'Error: $1'],[/^Errore interno: (.*)$/s,'Internal error: $1'],
+[/^Non riesco a leggere le versioni: (.*)$/s,"Can't read the versions: $1"],
+]};
+const DICTS={en:EN};
+
+function T(s,...a){let r=s;const d=DICTS[lang];
+  if(d){if(d[s]!==undefined)r=d[s];else for(const [re,to] of PATTERNS[lang]||[])if(re.test(s)){r=s.replace(re,to);break}}
+  return a.length?r.replace(/\{(\d)\}/g,(m,i)=>a[i]??''):r}
+const locale=()=>lang==='en'?'en-GB':'it-IT';
+
+function setLang(l){lang=l;ls.set('lang',l);try{app()&&app().setLang&&app().setLang(l)}catch{}applyLook()}
+function setAccent(a){accent=a;ls.set('accent',a);try{app()&&app().setAccent&&app().setAccent(a)}catch{}applyLook()}
+/* «Pinky Panel» smette di essere pinky se non è rosa */
+const brand=t=>accent!=='pink'&&(!t||t==='Pinky Panel')?T('(non) Pinky Panel'):(t||'Pinky Panel');
+function applyLook(){const h=document.documentElement;h.lang=lang||'it';
+  if(accent==='pink')delete h.dataset.accent;else h.dataset.accent=accent;
+  const m=document.querySelector('meta[name=theme-color]');m&&(m.content=`hsl(${HUES[accent]} 100% 65%)`);
+  document.querySelectorAll('[data-t]').forEach(e=>e.textContent=T(e.dataset.t));
+  document.querySelectorAll('[data-tp]').forEach(e=>e.placeholder=T(e.dataset.tp));
+  document.querySelectorAll('[data-ta]').forEach(e=>e.setAttribute('aria-label',T(e.dataset.ta)));
+  window.dispatchEvent(new Event('pinkylook'))}
+
+window.I18N={LANGS,ACCENTS,HUES,T,locale,setLang,setAccent,brand,applyLook,get lang(){return lang},get accent(){return accent}};
+window.T=T;
+applyLook();
+})();

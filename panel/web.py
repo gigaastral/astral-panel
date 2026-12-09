@@ -29,7 +29,7 @@ PROPS_EDITABLE = ["motd", "max-players", "difficulty", "gamemode", "pvp", "white
                   "level-seed", "level-name", "enable-command-block"]
 SETTINGS_KEYS = ["name", "mem", "min_mem", "java", "jvm_args", "launch", "jar", "script", "port",
                  "autostart", "restart_on_crash", "backups_keep"]
-STATIC = {"/": "index.html", "/index.html": "index.html", "/app.js": "app.js", "/app.css": "app.css"}
+STATIC = {"/": "index.html", "/index.html": "index.html", "/app.js": "app.js", "/i18n.js": "i18n.js", "/app.css": "app.css"}
 CSP = ("default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
        "font-src https://fonts.gstatic.com; script-src 'self'; img-src 'self' data:; frame-ancestors 'none'")
 
@@ -328,7 +328,8 @@ def route(h, method, path, q, b, user):  # noqa: C901 - un solo posto per tutte 
             raise ValueError("Azione sconosciuta")
         if jobs.busy(sid, {"restore"}):
             raise ValueError("C'è un ripristino in corso")
-        servers.power(s, a, warn=bool(b.get("warn")), user=user)
+        servers.power(s, a, warn=bool(b.get("warn")), user=user,
+                      lang="en" if h.headers.get("X-Lang") == "en" else "it")
         auth.audit(user, sid, "power:" + a)
         return {"ok": True}
 

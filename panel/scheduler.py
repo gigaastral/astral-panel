@@ -19,7 +19,8 @@ def clean(task):
          "every": task.get("every", "day"), "time": task.get("time", "04:00"),
          "days": sorted({int(d) for d in task.get("days", list(range(7))) if 0 <= int(d) <= 6}),
          "hours": max(1, min(168, int(task.get("hours") or 6))), "warn": bool(task.get("warn", True)),
-         "enabled": bool(task.get("enabled", True)), "last": int(task.get("last", 0))}
+         "enabled": bool(task.get("enabled", True)), "last": int(task.get("last", 0)),
+         "lang": "en" if task.get("lang") == "en" else "it"}
     if t["action"] not in ACTIONS:
         raise ValueError("Azione sconosciuta")
     if t["action"] == "command" and not t["command"]:
@@ -55,10 +56,10 @@ def run(s, t):
             pass
     elif t["action"] == "start":
         if servers.st(sid)["active"] != "active":
-            servers.power(s, "start", user=who)
+            servers.power(s, "start", user=who, lang=t.get("lang", "it"))
     else:
         if servers.st(sid)["active"] == "active":
-            servers.power(s, t["action"], warn=t["warn"], user=who)
+            servers.power(s, t["action"], warn=t["warn"], user=who, lang=t.get("lang", "it"))
 
 
 def loop():
