@@ -91,7 +91,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
-        self.send_header("Content-Security-Policy", CSP)
+        shots = store.DEMO and os.environ.get("PINKY_DEMO_AUTOLOGIN")  # screenshot della demo in un iframe
+        self.send_header("Content-Security-Policy", CSP.replace("frame-ancestors 'none'", "frame-ancestors *") if shots else CSP)
         for k, v in (headers or {}).items():
             self.send_header(k, v)
         if code >= 400:
