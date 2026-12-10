@@ -269,6 +269,7 @@ Object.assign(EN,{"1. Nell'app di autenticazione aggiungi un account con questa 
 "{0} ms per tick (massimo 50)":"{0} ms per tick (max 50)",
 "è entrato":"joined",
 "è uscito":"left"});
+Object.assign(EN,{"Non riesco a leggere questa immagine: prova con un PNG o un JPG":"I can't read this image: try a PNG or JPG","Apri la mappa (BlueMap)":"Open the map (BlueMap)","Mappa del mondo (BlueMap)":"World map (BlueMap)"});
 const DICTS={en:EN};
 
 function T(s,...a){let r=s;const d=DICTS[lang];

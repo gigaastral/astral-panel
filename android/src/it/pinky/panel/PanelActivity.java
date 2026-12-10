@@ -40,7 +40,7 @@ public class PanelActivity extends Activity {
     private static final int PICK_FILES = 7;
     private static final int ASK_LOCAL = 8;
     private static final int ASK_NOTIFY = 9;
-    static final String APP_VERSION = "10";
+    static final String APP_VERSION = "11";
     /** Android 17+: senza questo permesso l'app non raggiunge gli indirizzi di casa (192.168.x.x…). */
     private static final String LOCAL_NETWORK = "android.permission.ACCESS_LOCAL_NETWORK";
     private static final Map<String, Integer> HUES = new HashMap<>();
@@ -92,7 +92,9 @@ public class PanelActivity extends Activity {
                 if (fileCallback != null) fileCallback.onReceiveValue(null);
                 fileCallback = cb;
                 try {
-                    startActivityForResult(p.createIntent().putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true), PICK_FILES);
+                    Intent i = p.createIntent();
+                    if (p.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE) i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+                    startActivityForResult(i, PICK_FILES);
                 } catch (Exception e) {
                     fileCallback = null;
                     return false;
@@ -477,7 +479,14 @@ public class PanelActivity extends Activity {
     @Override
     protected void onActivityResult(int req, int res, Intent data) {
         if (req == PICK_FILES && fileCallback != null) {
-            fileCallback.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(res, data));
+            Uri[] picked = WebChromeClient.FileChooserParams.parseResult(res, data);
+            // il selettore di foto di Android restituisce i file in ClipData: parseResult li ignora
+            if (picked == null && res == RESULT_OK && data != null && data.getClipData() != null) {
+                android.content.ClipData cd = data.getClipData();
+                picked = new Uri[cd.getItemCount()];
+                for (int i = 0; i < picked.length; i++) picked[i] = cd.getItemAt(i).getUri();
+            }
+            fileCallback.onReceiveValue(picked);
             fileCallback = null;
             return;
         }

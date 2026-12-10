@@ -430,7 +430,7 @@ function filesView(v,sid){
 
 /* altro */
 function more(v,sid){const s=A.srv,lk=(h,ic,t,sub)=>`<a class="list-row" href="#/s/${enc(sid)}/${h}">${ic}<span class="grow"><b>${T(t)}</b><span class="sub">${T(sub)}</span></span></a>`;
-  v.innerHTML=`<div class="card">${[can('backups')&&lk('backups',I.box,'Backup','Copie di sicurezza del mondo e dei file'),can('schedules')&&lk('tasks',I.clock,'Pianificazioni','Riavvii, backup e comandi automatici'),s.plugins&&can('files')&&lk('plugins',I.puzzle,s.type==='fabric'?'Mod':'Plugin','Installa e aggiorna da Modrinth'),s.jar_updates&&can('settings')&&lk('updates',I.up,'Aggiornamenti','Nuove build e nuove versioni di Minecraft'),can('console')&&lk('crash',I.alert,'Diagnosi dei crash','Perché il server si è fermato e come rimediare'),s.plugins&&lk('map',I.map,'Mappa del mondo','Mappa 3D con BlueMap, dentro il pannello'),can('settings')&&lk('settings',I.gear,'Impostazioni','Gioco, memoria, Java, aggiornamenti, Discord')].filter(Boolean).join('')||`<div class="empty">${T('Nessuna altra sezione per il tuo account')}</div>`}</div>
+  v.innerHTML=`<div class="card">${[can('backups')&&lk('backups',I.box,'Backup','Copie di sicurezza del mondo e dei file'),can('schedules')&&lk('tasks',I.clock,'Pianificazioni','Riavvii, backup e comandi automatici'),s.plugins&&can('files')&&lk('plugins',I.puzzle,s.type==='fabric'?'Mod':'Plugin','Installa e aggiorna da Modrinth'),s.jar_updates&&can('settings')&&lk('updates',I.up,'Aggiornamenti','Nuove build e nuove versioni di Minecraft'),can('console')&&lk('crash',I.alert,'Diagnosi dei crash','Perché il server si è fermato e come rimediare'),s.plugins&&lk('map',I.map,'Mappa del mondo (BlueMap)','Mappa 3D con BlueMap, dentro il pannello'),can('settings')&&lk('settings',I.gear,'Impostazioni','Gioco, memoria, Java, aggiornamenti, Discord')].filter(Boolean).join('')||`<div class="empty">${T('Nessuna altra sezione per il tuo account')}</div>`}</div>
   <div class="card"><h2>${T('Informazioni')}</h2><div class="meta">${T('Tipo: {0}',esc(typeName(s.type)))} ${esc(s.version)}<br>${T('Porta: {0}',s.port)}<br>${T('Cartella: ')}<code>${esc(s.dir)}</code><br>${T('Utente di sistema: {0}',esc(s.user))}<br>${T('Codice: {0}',esc(s.id))}</div></div>`}
 
 function backupsView(v,sid){
@@ -536,6 +536,7 @@ async function settingsView(v,sid){
     <div class="perm-grid">${Object.entries(s.discord_events).map(([k,l])=>`<label class="check"><input type="checkbox" id="de-${k}" ${(st.discord_events||[]).includes(k)?'checked':''}><span>${esc(T(l))}</span></label>`).join('')}</div>
     <button type="button" class="btn wide" id="sdt" style="margin-top:10px">${T('Invia un messaggio di prova')}</button></div>
     <button class="btn pri wide" style="margin-bottom:14px">${I.save}${T('Salva le impostazioni')}</button><div class="meta" style="padding:0 6px 14px">${T('Le modifiche valgono dal prossimo riavvio del server.')}</div></form>
+    ${s.plugins?`<div class="card"><h2>${I.map} ${T('Mappa del mondo')}</h2><p class="meta" style="margin-top:0">${T('Una mappa 3D del mondo con i giocatori in tempo reale, dentro il pannello.')}</p><a class="btn wide" href="#/s/${enc(sid)}/map">${T('Apri la mappa (BlueMap)')}</a></div>`:''}
     <div class="card"><h2>${T('Icona del server')}</h2><div class="list-row"><span class="mcicon big" id="icoprev">${s.icon?`<img alt="" src="/api/servers/${enc(sid)}/icon?v=${Date.now()}">`:''}</span><span class="grow sub">${T('Compare nella lista server di Minecraft. Va bene qualsiasi immagine: la ritaglio e la porto a 64×64.')}</span></div>
     <div class="grid2" style="margin-top:10px"><button class="btn" type="button" id="icopick">${T('Scegli immagine')}</button><button class="btn" type="button" id="icodel" ${s.icon?'':'disabled'}>${T('Togli icona')}</button></div></div>
     ${A.me.admin?`<div class="card"><h2>${T('Server di prova')}</h2><p class="meta" style="margin-top:0">${T('Crea una copia completa di questo server (mondo, plugin e impostazioni) su un\'altra porta, per provare plugin e aggiornamenti senza rischiare il mondo vero. Resta spenta finché non la accendi.')}</p><div id="cljob"></div><button class="btn wide" type="button" id="sclone">${T('Crea una copia di prova')}</button></div>`:''}
@@ -698,10 +699,16 @@ function bindMotd(v){const inp=$('#p-motd'),pv=()=>$('#motdp').innerHTML=motdHtm
     inp.value=inp.value.slice(0,a)+code+inp.value.slice(z);inp.focus();inp.setSelectionRange(a+code.length,a+code.length);inp.dispatchEvent(new Event('input',{bubbles:true}))})}
 
 /* icona del server: qualsiasi immagine diventa un PNG 64×64 */
-function pickIcon(sid,done){const f=document.createElement('input');f.type='file';f.accept='image/*';
-  f.onchange=()=>{const file=f.files[0];if(!file)return;const img=new Image();img.onload=()=>{const c=document.createElement('canvas');c.width=c.height=64;const x=c.getContext('2d');
-    const sz=Math.min(img.width,img.height);x.imageSmoothingQuality='high';x.drawImage(img,(img.width-sz)/2,(img.height-sz)/2,sz,sz,0,0,64,64);URL.revokeObjectURL(img.src);
-    act(`/api/servers/${enc(sid)}/icon`,{png:c.toDataURL('image/png')},T('Icona salvata: compare dopo un riavvio del server')).then(done)};img.src=URL.createObjectURL(file)};f.click()}
+function pickIcon(sid,done){
+  const f=document.createElement('input');f.type='file';f.accept='image/*';f.hidden=true;document.body.append(f);   // nel DOM: staccato, Chrome a volte perde l'evento
+  f.onchange=async()=>{const file=f.files[0];f.remove();if(!file)return;
+    let img;try{img=await createImageBitmap(file)}catch{
+      try{img=await new Promise((ok,ko)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=ko;i.src=URL.createObjectURL(file)})}
+      catch{return toast(T('Non riesco a leggere questa immagine: prova con un PNG o un JPG'))}}
+    const c=document.createElement('canvas');c.width=c.height=64;const x=c.getContext('2d'),w=img.width,h=img.height,sz=Math.min(w,h);
+    x.imageSmoothingQuality='high';x.drawImage(img,(w-sz)/2,(h-sz)/2,sz,sz,0,0,64,64);
+    act(`/api/servers/${enc(sid)}/icon`,{png:c.toDataURL('image/png')},T('Icona salvata: compare dopo un riavvio del server')).then(done)};
+  f.click()}
 
 function crashView(v,sid){
   const SRC={crash:'crash report',console:'console di adesso',previous:"log dell'avvio prima"};
