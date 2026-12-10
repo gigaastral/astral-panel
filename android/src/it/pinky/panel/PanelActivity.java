@@ -39,7 +39,7 @@ import java.util.Map;
 public class PanelActivity extends Activity {
     private static final int PICK_FILES = 7;
     private static final int ASK_LOCAL = 8;
-    static final String APP_VERSION = "7";
+    static final String APP_VERSION = "8";
     /** Android 17+: senza questo permesso l'app non raggiunge gli indirizzi di casa (192.168.x.x…). */
     private static final String LOCAL_NETWORK = "android.permission.ACCESS_LOCAL_NETWORK";
     private static final Map<String, Integer> HUES = new HashMap<>();
