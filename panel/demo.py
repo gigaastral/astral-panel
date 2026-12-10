@@ -32,6 +32,8 @@ class DemoRunner:
         x = self._x(s)
         if x["active"] != "inactive":
             return
+        import updates
+        updates.apply_pending(servers.get(s["id"]))   # come fa run.sh sui server veri
         x["active"], x["since"] = "activating", time.monotonic()
         open(servers.log_path(s), "w").close()
 

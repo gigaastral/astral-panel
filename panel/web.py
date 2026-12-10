@@ -11,13 +11,16 @@ from http.server import BaseHTTPRequestHandler
 
 import auth
 import backups
+import crash
 import create
 import files
 import jobs
 import mc
+import notify
 import scheduler
 import servers
 import store
+import updates
 
 PLAYER_RE = re.compile(r"^[A-Za-z0-9_]{1,16}$")
 PLAYER_CMDS = {"kick": "kick {n}", "ban": "ban {n}", "pardon": "pardon {n}", "op": "op {n}", "deop": "deop {n}",
@@ -28,10 +31,11 @@ PROPS_EDITABLE = ["motd", "max-players", "difficulty", "gamemode", "pvp", "white
                   "view-distance", "simulation-distance", "spawn-protection", "allow-flight", "hardcore",
                   "level-seed", "level-name", "enable-command-block"]
 SETTINGS_KEYS = ["name", "mem", "min_mem", "java", "jvm_args", "launch", "jar", "script", "port",
-                 "autostart", "restart_on_crash", "backups_keep"]
+                 "autostart", "restart_on_crash", "backups_keep", "auto_update", "update_mode", "auto_plugins",
+                 "update_restart", "discord_webhook", "discord_events"]
 STATIC = {"/": "index.html", "/index.html": "index.html", "/app.js": "app.js", "/i18n.js": "i18n.js", "/app.css": "app.css"}
 CSP = ("default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
-       "font-src https://fonts.gstatic.com; script-src 'self'; img-src 'self' data:; frame-ancestors 'none'")
+       "font-src https://fonts.gstatic.com; script-src 'self'; img-src 'self' data: https://cdn.modrinth.com; frame-ancestors 'none'")
 
 
 class ApiError(Exception):
@@ -209,7 +213,16 @@ def server_detail(user, s):
     props = mc.read_props(s["dir"])
     d.update(perms=auth.perms_of(user, s["id"]), props={k: props.get(k, "") for k in PROPS_EDITABLE},
              settings={k: s[k] for k in SETTINGS_KEYS}, dir=s["dir"], user=s["user"],
-             jobs=jobs.visible(lambda j: j["server"] == s["id"]))
+             jobs=jobs.visible(lambda j: j["server"] == s["id"]), plugins=updates.has_plugins(s),
+             jar_updates=updates.can_update_jar(s), pending=updates.pending_summary(s),
+             discord_events=notify.EVENTS)
+    if "console" in d["perms"] or auth.is_admin(user):
+        try:
+            d["crash"] = crash.latest_crash(s)
+        except Exception:  # noqa: BLE001
+            d["crash"] = None
+    if "settings" not in d["perms"]:
+        d["settings"].pop("discord_webhook", None)
     return d
 
 
@@ -444,6 +457,9 @@ def route(h, method, path, q, b, user):  # noqa: C901 - un solo posto per tutte 
                 new[k] = b[k]
         new["port"], new["backups_keep"] = int(new["port"]), max(1, min(100, int(new["backups_keep"])))
         new["autostart"], new["restart_on_crash"] = bool(new["autostart"]), bool(new["restart_on_crash"])
+        new["auto_plugins"], new["update_restart"] = bool(new["auto_plugins"]), bool(new["update_restart"])
+        new["discord_webhook"] = str(new["discord_webhook"] or "").strip()
+        new["discord_events"] = [e for e in (new["discord_events"] or []) if e in notify.EVENTS]
         new["name"] = str(new["name"]).strip()[:40] or s["name"]
         if new["port"] in servers.used_ports(exclude=sid):
             raise ValueError("Questa porta è già usata da un altro server")
@@ -457,6 +473,81 @@ def route(h, method, path, q, b, user):  # noqa: C901 - un solo posto per tutte 
         mc.write_props(s["dir"], props)
         auth.audit(user, sid, "settings", ", ".join(k for k in SETTINGS_KEYS if k in b and b[k] != s[k]))
         return server_detail(user, servers.get(sid))
+
+    if sub == "/updates":
+        need(user, sid, "settings")
+        if method == "POST":
+            if jobs.busy(sid, {"update", "restore"}):
+                raise ValueError("C'è già un aggiornamento in corso")
+            mode = b.get("mode") if b.get("mode") in ("build", "version") else "build"
+            t = updates.jar_available(s, mode)
+            if not t:
+                raise ValueError("Il server è già aggiornato")
+            restart = bool(b.get("restart"))
+
+            def run(j):
+                updates.stage_jar(j, sid, t)
+                cur = servers.get(sid)
+                if restart and updates.running(cur):
+                    servers.power(cur, "restart", warn=True, user=user)
+            j = jobs.start("update", sid, user, run, "Aggiorno a " + t["label"])
+            auth.audit(user, sid, "update:jar", t["label"])
+            return {"job": j["id"]}
+        out = {"current": {"type": s["type"], "version": s["version"], "build": s["jar_build"]},
+               "pending": updates.pending_summary(s), "supported": updates.can_update_jar(s)}
+        if out["supported"]:
+            try:
+                out["build"] = updates.jar_available(s, "build")
+                out["version"] = updates.jar_available(s, "version")
+                if out["version"] and out["build"] and out["version"]["version"] == out["build"]["version"]:
+                    out["version"] = None
+            except Exception as e:  # noqa: BLE001
+                out["error"] = "Non riesco a controllare gli aggiornamenti: " + str(e)
+        return out
+
+    if sub.startswith("/plugins"):
+        need(user, sid, "files")
+        if not updates.has_plugins(s):
+            raise ValueError("Questo tipo di server non usa plugin")
+        op = sub[len("/plugins"):]
+        if op == "/search":
+            return updates.search(s, q.get("q", "")[:80], q.get("all") != "1", int(q.get("offset", 0) or 0))
+        if method == "POST":
+            if op == "/toggle":
+                name = updates.toggle(s, str(b.get("file", "")))
+                auth.audit(user, sid, "plugin:toggle", name)
+                return {"file": name}
+            if jobs.busy(sid, {"update"}):
+                raise ValueError("C'è già un aggiornamento in corso")
+            if op == "/install":
+                proj = str(b.get("project", ""))
+                j = jobs.start("update", sid, user, lambda jb: updates.install(jb, sid, proj), "Installo " + str(b.get("title", proj))[:40])
+                auth.audit(user, sid, "plugin:install", proj)
+                return {"job": j["id"]}
+            if op == "/update":
+                only = [str(x) for x in b["files"]] if b.get("files") else None
+                restart = bool(b.get("restart"))
+
+                def run(jb):
+                    changed = updates.update_plugins(jb, sid, only)
+                    cur = servers.get(sid)
+                    if changed and restart and updates.running(cur):
+                        servers.power(cur, "restart", warn=True, user=user)
+                j = jobs.start("update", sid, user, run, "Aggiorno i plugin")
+                auth.audit(user, sid, "plugin:update", ", ".join(only or ["tutti"]))
+                return {"job": j["id"]}
+            raise ApiError(404, "Non trovato")
+        out = updates.plugins(s, check=q.get("check") != "0")
+        return out
+
+    if sub == "/crash":
+        need(user, sid, "console")
+        return crash.analyze(s, servers.st(sid).get("result", ""))
+
+    if sub == "/discord-test" and method == "POST":
+        need(user, sid, "settings")
+        notify.test(s, str(b.get("url", "")).strip())
+        return {"ok": True}
 
     if sub == "/delete" and method == "POST":
         need_admin(user)

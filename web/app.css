@@ -142,3 +142,12 @@ input:focus,select:focus,textarea:focus{border-color:var(--acc);outline:none}
 .sw i{width:20px;height:20px;border-radius:5px;flex:none;background:hsl(var(--h) 100% 65%);box-shadow:inset 0 -4px 0 hsl(var(--h) 60% 40%)}
 .sw[aria-pressed=true]{border-color:var(--acc)}
 .card .section-title:first-of-type{margin-top:0}
+.note.draft{display:flex;gap:8px;flex-wrap:wrap;justify-content:space-between;align-items:center}.note.draft .undo{color:var(--acc);font-weight:600}
+.picon{width:36px;height:36px;border-radius:8px;flex:none;object-fit:cover;background:var(--slot)}
+.tag.up{background:var(--acc);color:#fff}
+.card.alert{display:flex;gap:12px;align-items:center;text-decoration:none;color:inherit;border:2px solid var(--bad,#e5484d)}
+.card.alert>svg{width:32px;height:32px;flex:none;color:var(--bad,#e5484d)}.card.alert .sub{display:block;font-size:14px;color:var(--soft)}
+.cause{padding:12px 0;border-top:2px solid var(--line)}.cause:first-of-type{border-top:0}.cause p{margin:6px 0}
+.cause .fix{display:flex;gap:8px;align-items:flex-start;font-weight:600}.cause .fix svg{width:18px;height:18px;flex:none;color:var(--acc);margin-top:2px}
+.cline{display:block;font-size:12px;padding:8px;border-radius:8px;background:var(--slot);overflow-wrap:anywhere;margin:6px 0}
+.note svg{width:16px;height:16px;vertical-align:-3px}

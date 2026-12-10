@@ -10,13 +10,19 @@ import threading
 import time
 
 import mc
+import notify
 import store
+import updates
 
 DEFAULTS = {
     "name": "", "dir": "", "user": "astral", "type": "custom", "version": "", "java": "java",
     "mem": "2G", "min_mem": "1G", "jvm_args": "", "launch": "jar", "jar": "server.jar", "script": "run.sh",
     "port": 25565, "autostart": True, "restart_on_crash": True, "backups_keep": 7, "tasks": [], "created": 0,
+    "auto_update": "off", "update_mode": "safe", "auto_plugins": False, "update_restart": True,
+    "update_pending": None, "jar_build": "", "discord_webhook": "",
+    "discord_events": ["online", "stopped", "crash", "backup", "update"],
 }
+UPDATE_MODES = ("off", "build", "version")
 MEM_RE = re.compile(r"^\d{1,6}[MG]$")
 STATE = {}          # id -> stato in memoria
 MACHINE = {"cpu": 0.0, "hist": []}
@@ -114,6 +120,11 @@ def validate(s):
             raise ValueError("Il file di avvio deve essere un nome nella cartella del server")
     if not (1 <= int(s["port"]) <= 65535):
         raise ValueError("Porta non valida")
+    if s["auto_update"] not in UPDATE_MODES or s["update_mode"] not in ("safe", "latest"):
+        raise ValueError("Impostazione degli aggiornamenti non valida")
+    import notify
+    if not notify.valid(s["discord_webhook"]):
+        raise ValueError("Questo non sembra un webhook di Discord (https://discord.com/api/webhooks/…)")
 
 
 def launch_cmd(s):
@@ -145,6 +156,7 @@ class SystemdRunner:
         with open(os.path.join(m, "run.sh"), "w") as f:
             f.write("#!/bin/bash\n# Creato da Astral Panel: le modifiche verranno sovrascritte.\n"
                     f"cd {shlex.quote(s['dir'])} || exit 1\n"
+                    + updates.shell_apply(s) +
                     f"exec 3<>{shlex.quote(fifo)}\n"
                     f"exec {launch_cmd(s)} <&3\n")
         prep = f"test -p {fifo} || mkfifo -m 600 {fifo}; chown {s['user']} {fifo}; : > {log}"
@@ -196,11 +208,11 @@ WantedBy=multi-user.target
 
     def status(self, s):
         r = _sh("systemctl", "show", self.unit(s), "-p", "ActiveState", "-p", "MainPID", "-p", "MemoryCurrent",
-                "-p", "CPUUsageNSec", "-p", "ActiveEnterTimestampMonotonic", "-p", "Result")
+                "-p", "CPUUsageNSec", "-p", "ActiveEnterTimestampMonotonic", "-p", "Result", "-p", "ExecMainStatus")
         d = dict(line.split("=", 1) for line in r.stdout.splitlines() if "=" in line)
         num = lambda k: int(d[k]) if d.get(k, "").isdigit() else 0  # noqa: E731
         since = num("ActiveEnterTimestampMonotonic") / 1e6
-        return {"active": d.get("ActiveState", "inactive"), "result": d.get("Result", ""),
+        return {"active": d.get("ActiveState", "inactive"), "result": d.get("Result", ""), "status": num("ExecMainStatus"),
                 "mem": num("MemoryCurrent"), "cpu_ns": num("CPUUsageNSec"),
                 "uptime": int(time.monotonic() - since) if since else 0}
 
@@ -357,7 +369,9 @@ def sample_once(now, prev_machine):
             r = RUNNER.status(s)
         except Exception:  # noqa: BLE001
             continue
-        x.update(active=r["active"], mem=r["mem"], uptime=r["uptime"])
+        prev_active = x.get("_seen")
+        prev_names = set(x["ping"].get("sample") or []) if x["ping"] else None
+        x.update(active=r["active"], mem=r["mem"], uptime=r["uptime"], result=r.get("result", ""))
         if r["active"] == "active" and x["_cpu"] and r["cpu_ns"] >= x["_cpu"][0]:
             x["cpu"] = round(100 * (r["cpu_ns"] - x["_cpu"][0]) / 1e9 / max(0.1, now - x["_cpu"][1]) / cores, 1)
         elif r["active"] != "active":
@@ -369,6 +383,12 @@ def sample_once(now, prev_machine):
                 x["ping"] = RUNNER.ping(s)
         else:
             x["ping"] = None
+        try:
+            notify.on_sample(s, x, prev_active, prev_names, r.get("result", ""), r.get("status", 0))
+        except Exception:  # noqa: BLE001
+            import traceback
+            traceback.print_exc()
+        x["_seen"] = r["active"]
     return prev_machine
 
 

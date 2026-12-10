@@ -24,6 +24,10 @@ const I={
   folder:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M2 4h8l2 2h10v14H2z"/></svg>',
   file:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M5 2h10l4 4v16H5zm3 8v2h8v-2zm0 4v2h8v-2z"/></svg>',
   more:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 10h4v4H3zm7 0h4v4h-4zm7 0h4v4h-4z"/></svg>',
+  up:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M10 21v-9H5l7-9 7 9h-5v9z"/></svg>',
+  puzzle:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 6h5V3h4v3h5v5h3v4h-3v5h-5v-3H9v3H4v-6h3v-2H4z"/></svg>',
+  alert:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M10 2h4v2h2v4h2v4h2v4h2v6H2v-6h2v-4h2V8h2V4h2zm1 6v7h2V8zm0 9v2h2v-2z"/></svg>',
+  check:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M20 5h2v4h-2v2h-2v2h-2v2h-2v2h-2v2h-2v-2H8v-2H6v-2H4v-2h4v2h2v2h2v-2h2v-2h2V9h2V7h2z"/></svg>',
   plus:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M10 3h4v7h7v4h-7v7h-4v-7H3v-4h7z"/></svg>',
   box:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 3h18v5H3zm1 7h16v11H4zm5 3v2h6v-2z"/></svg>',
   clock:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 2h8v2h2v2h2v4h2v4h-2v4h-2v2h-2v2H8v-2H6v-2H4v-4H2v-4h2V6h2V4h2zm3 4v7h5v-2h-3V6z"/></svg>',
@@ -40,7 +44,7 @@ const fmtT=t=>new Date(t*1000).toLocaleString(L.locale(),{day:'numeric',month:'s
 const memB=m=>{const n=parseInt(m);return /G$/.test(m)?n*1073741824:n*1048576};
 const store={get(k,d){try{return JSON.parse(localStorage.getItem('astral.'+k))??d}catch{return d}},set(k,v){try{localStorage.setItem('astral.'+k,JSON.stringify(v))}catch{}}};
 
-const A={me:null,timers:[],srv:null,sid:null,ov:null};
+const A={me:null,timers:[],srv:null,sid:null,ov:null,dirty:false};
 function every(fn,ms){fn();A.timers.push(setInterval(()=>{if(!document.hidden)fn()},ms))}
 function clearTimers(){A.timers.forEach(clearInterval);A.timers=[]}
 
@@ -55,6 +59,24 @@ async function api(path,body){
   return j;
 }
 const act=(p,b,ok)=>api(p,b).then(r=>{ok&&toast(ok);return r}).catch(e=>{toast(e.message);throw e});
+
+/* ---------- bozze: le modifiche non salvate restano anche se cambi pagina o app ---------- */
+function draft(form,key){
+  const k=`draft.${A.me.user}.${key}`,forget=()=>store.set(k,null);
+  const fields=()=>$$('input[id],select[id],textarea[id]',form).filter(i=>!['password','file','hidden'].includes(i.type));
+  const val=i=>i.type==='checkbox'?i.checked:i.value;
+  const orig={};fields().forEach(i=>orig[i.id]=val(i));
+  const note=document.createElement('div');note.className='note draft';note.hidden=true;
+  note.innerHTML=`${T('Hai modifiche non salvate.')} <a href="#" class="undo">${T('Annulla le modifiche')}</a>`;
+  form.prepend(note);
+  const saved=store.get(k,null);
+  if(saved)fields().forEach(i=>{if(i.id in saved&&saved[i.id]!==orig[i.id]){if(i.type==='checkbox')i.checked=saved[i.id];else i.value=saved[i.id];i.dispatchEvent(new Event('change'))}});
+  const save=()=>{const d={};fields().forEach(i=>{if(val(i)!==orig[i.id])d[i.id]=val(i)});const n=Object.keys(d).length;
+    store.set(k,n?d:null);note.hidden=!n;A.dirty=!!n};
+  form.addEventListener('input',save);form.addEventListener('change',save);save();
+  note.querySelector('.undo').onclick=e=>{e.preventDefault();forget();A.dirty=false;render()};
+  return()=>{forget();A.dirty=false;note.hidden=true;fields().forEach(i=>orig[i.id]=val(i))};
+}
 
 /* ---------- finestre ---------- */
 function sheet(html,bind,full){const i=$('#sheetin');i.className='in'+(full?' full':'');i.innerHTML=html;$('#sheet').classList.add('open');bind&&bind(i);const f=i.querySelector('[autofocus],input,select,textarea,button');f&&f.focus()}
@@ -100,7 +122,7 @@ function head(title,back){$('#title').textContent=title;$('#back').hidden=!back;
 function setNav(items){const n=$('#nav');if(!items){n.hidden=true;return}n.hidden=false;
   $('#navin').innerHTML=items.map(i=>`<a href="${i.href}" ${i.on?'aria-current="page"':''}>${i.icon}${esc(i.label)}</a>`).join('')}
 async function render(){
-  if(!A.me)return;clearTimers();window.scrollTo(0,0);const r=parse(),v=$('#view');
+  if(!A.me)return;clearTimers();A.dirty=false;window.scrollTo(0,0);const r=parse(),v=$('#view');
   v.innerHTML='<div class="empty"><span class="spin"></span></div>';
   try{
     if(r.v==='home')return home(v);
@@ -168,14 +190,14 @@ const can=p=>A.srv&&A.srv.perms.includes(p);
 async function server(v,sid,tab){
   const s=await loadSrv(sid);
   head(s.name,tab==='overview'||TABS.some(t=>t[0]===tab)?'#/':`#/s/${enc(sid)}/more`);
-  const navTab=['backups','tasks','settings'].includes(tab)?'more':tab;
+  const navTab=['backups','tasks','settings','updates','plugins','crash'].includes(tab)?'more':tab;
   setNav(TABS.filter(t=>!t[3]||can(t[3])).map(t=>({href:`#/s/${enc(sid)}/${t[0]}`,label:T(t[1]),icon:t[2],on:t[0]===navTab})));
-  ({overview,console:consoleView,players,files:filesView,more,backups:backupsView,tasks:tasksView,settings:settingsView}[tab]||overview)(v,sid);
+  ({overview,console:consoleView,players,files:filesView,more,backups:backupsView,tasks:tasksView,settings:settingsView,updates:updatesView,plugins:pluginsView,crash:crashView}[tab]||overview)(v,sid);
 }
 
 function overview(v,sid){
   const pc=can('power'),cc=can('console');
-  v.innerHTML=`<div id="jobs"></div><div class="card" id="hero"><div class="hero">${block()}<div><span id="pill"></span><div class="big" id="pcount">–</div><div class="meta" id="pmeta"></div></div></div><div class="motd" id="motd" hidden></div><div class="msg" id="amsg" hidden></div></div>
+  v.innerHTML=`<div id="jobs"></div><div class="card" id="hero"><div class="hero">${block()}<div><span id="pill"></span><div class="big" id="pcount">–</div><div class="meta" id="pmeta"></div></div></div><div class="motd" id="motd" hidden></div><div class="msg" id="amsg" hidden></div></div><div id="alerts"></div>
   ${pc?`<div class="row3 big-btns"><button class="btn pri" id="b-start">${I.play}${T('Avvia')}</button><button class="btn" id="b-restart">${I.restart}${T('Riavvia')}</button><button class="btn bad" id="b-stop">${I.stop}${T('Ferma')}</button></div><div style="text-align:center;margin-top:10px" id="killrow" hidden><button class="btn sm" id="b-kill">${T("Forza l'arresto")}</button></div>`:''}
   ${cc?`<div class="quick"><button class="btn q" data-cmd="save-all">${I.save}${T('Salva')}</button><button class="btn q" data-cmd="time set day">${I.sun}${T('Giorno')}</button><button class="btn q" data-cmd="weather clear">${I.cloud}${T('Sereno')}</button><button class="btn" id="b-say">${I.chat}${T('Messaggio')}</button></div>`:''}
   <div style="height:14px"></div><div class="split"><div class="card"><h2>${T('Risorse')}</h2><div id="meters"></div></div>${chartCard(['Giocatori','CPU','RAM'])}</div>`;
@@ -193,6 +215,9 @@ function overview(v,sid){
     $('#meters').innerHTML=meter('CPU',s.cpu,T('{0}% della macchina',s.cpu.toFixed(0)))+meter(T('Memoria'),100*s.mem/memB(s.settings.mem),T('{0} di {1}',fmtB(s.mem),s.settings.mem))
       +`<div class="meta">${s.uptime?T('Acceso da {0} · ',fmtUp(s.uptime)):''}${esc(typeName(s.type))} ${esc(s.version)} · ${T('porta {0}',s.port)}</div>`;
     $('#jobs').innerHTML=jobsCard(s.jobs);
+    const pend=s.pending&&[s.pending.jar&&s.pending.jar.label,...s.pending.plugins].filter(Boolean);
+    $('#alerts').innerHTML=(s.crash?`<a class="card alert" href="#/s/${enc(sid)}/crash">${I.alert}<span><b>${T('Perché si è fermato')}</b><span class="sub">${esc(T(s.crash.title))}${s.crash.count>1?' '+T('(e altro)'):''}</span></span></a>`:'')
+      +(pend&&pend.length?`<div class="note">${I.up} ${T('Aggiornamenti pronti, si installano al prossimo riavvio: {0}',esc(pend.join(', ')))}</div>`:'');
   };
   paint(A.srv);
   every(()=>loadSrv(sid).then(paint).catch(()=>{}),4000);
@@ -328,7 +353,7 @@ function filesView(v,sid){
 
 /* altro */
 function more(v,sid){const s=A.srv,lk=(h,ic,t,sub)=>`<a class="list-row" href="#/s/${enc(sid)}/${h}">${ic}<span class="grow"><b>${T(t)}</b><span class="sub">${T(sub)}</span></span></a>`;
-  v.innerHTML=`<div class="card">${[can('backups')&&lk('backups',I.box,'Backup','Copie di sicurezza del mondo e dei file'),can('schedules')&&lk('tasks',I.clock,'Pianificazioni','Riavvii, backup e comandi automatici'),can('settings')&&lk('settings',I.gear,'Impostazioni','Gioco, memoria, Java, avvio automatico')].filter(Boolean).join('')||`<div class="empty">${T('Nessuna altra sezione per il tuo account')}</div>`}</div>
+  v.innerHTML=`<div class="card">${[can('backups')&&lk('backups',I.box,'Backup','Copie di sicurezza del mondo e dei file'),can('schedules')&&lk('tasks',I.clock,'Pianificazioni','Riavvii, backup e comandi automatici'),s.plugins&&can('files')&&lk('plugins',I.puzzle,s.type==='fabric'?'Mod':'Plugin','Installa e aggiorna da Modrinth'),s.jar_updates&&can('settings')&&lk('updates',I.up,'Aggiornamenti','Nuove build e nuove versioni di Minecraft'),can('console')&&lk('crash',I.alert,'Diagnosi dei crash','Perché il server si è fermato e come rimediare'),can('settings')&&lk('settings',I.gear,'Impostazioni','Gioco, memoria, Java, aggiornamenti, Discord')].filter(Boolean).join('')||`<div class="empty">${T('Nessuna altra sezione per il tuo account')}</div>`}</div>
   <div class="card"><h2>${T('Informazioni')}</h2><div class="meta">${T('Tipo: {0}',esc(typeName(s.type)))} ${esc(s.version)}<br>${T('Porta: {0}',s.port)}<br>${T('Cartella: ')}<code>${esc(s.dir)}</code><br>${T('Utente di sistema: {0}',esc(s.user))}<br>${T('Codice: {0}',esc(s.id))}</div></div>`}
 
 function backupsView(v,sid){
@@ -416,19 +441,110 @@ async function settingsView(v,sid){
     ${txt('s-jvm_args','Argomenti Java extra',st.jvm_args,'Facoltativi, es. -XX:+UseG1GC')}</div>
     <div class="card"><h2>${T('Automatismi')}</h2>${chk('s-autostart',st.autostart,'Accendi quando parte la macchina')}${chk('s-restart_on_crash',st.restart_on_crash,'Riaccendi se si blocca o va in crash')}
     ${txt('s-backups_keep','Backup da tenere',st.backups_keep,'I più vecchi vengono cancellati','number')}</div>
+    ${s.jar_updates||s.plugins?`<div class="card"><h2>${T('Aggiornamenti automatici')}</h2>
+    ${s.jar_updates?`<label class="f"><span>${T('File del server')}</span>${sel('s-auto_update',opt([['off','Non aggiornare da solo'],['build','Nuove build della stessa versione'],['version','Anche nuove versioni di Minecraft']]),st.auto_update)}<small>${T('Prima di cambiare versione di Minecraft faccio un backup del mondo.')}</small></label>`:''}
+    <label class="f"><span>${T('Quali versioni')}</span>${sel('s-update_mode',opt([['safe','Solo stabili e plugin dichiarati compatibili'],['latest','Sempre l\'ultima, anche sperimentale']]),st.update_mode)}</label>
+    ${s.plugins?chk('s-auto_plugins',st.auto_plugins,'Aggiorna i plugin da Modrinth','Solo quelli che si trovano su Modrinth'):''}
+    ${chk('s-update_restart',st.update_restart,'Riavvia da solo per installarli','Avvisa i giocatori un minuto prima. Se è spento, li installa al prossimo avvio.')}
+    <div class="meta">${T('Controllo ogni 6 ore. I file vecchi restano in .astral-update/old.')}</div></div>`:''}
+    <div class="card"><h2>${T('Notifiche Discord')}</h2>${txt('s-discord_webhook','Webhook del canale',st.discord_webhook||'','Discord › Impostazioni canale › Integrazioni › Webhook › Copia URL')}
+    <div class="perm-grid">${Object.entries(s.discord_events).map(([k,l])=>`<label class="check"><input type="checkbox" id="de-${k}" ${(st.discord_events||[]).includes(k)?'checked':''}><span>${esc(T(l))}</span></label>`).join('')}</div>
+    <button type="button" class="btn wide" id="sdt" style="margin-top:10px">${T('Invia un messaggio di prova')}</button></div>
     <button class="btn pri wide" style="margin-bottom:14px">${I.save}${T('Salva le impostazioni')}</button><div class="meta" style="padding:0 6px 14px">${T('Le modifiche valgono dal prossimo riavvio del server.')}</div></form>
     ${A.me.admin?`<div class="card"><h2>${T('Zona pericolosa')}</h2><button class="btn bad wide" id="sdel">${T('Elimina questo server')}</button></div>`:''}`;
   const syncL=()=>{const sc=$('#s-launch').value==='script';$('#s-jar').closest('label').hidden=sc;$('#s-script').closest('label').hidden=!sc};syncL();$('#s-launch').onchange=syncL;
+  const done=draft($('#sf'),'settings.'+sid);
+  $('#sdt').onclick=()=>act(`/api/servers/${enc(sid)}/discord-test`,{url:$('#s-discord_webhook').value},T('Messaggio di prova inviato'));
   $('#sf').onsubmit=e=>{e.preventDefault();const body={props:{}};
     $$('[id^="s-"]',v).forEach(i=>{if(i.id==='sdel')return;const k=i.id.slice(2);body[k]=i.type==='checkbox'?i.checked:i.type==='number'?+i.value:i.value});
     $$('[id^="p-"]',v).forEach(i=>{body.props[i.id.slice(2)]=i.type==='checkbox'?String(i.checked):i.value});
-    act(`/api/servers/${enc(sid)}`+'/settings',body,T('Impostazioni salvate')).then(r=>{A.srv=r;head(r.name,`#/s/${enc(sid)}/more`)})};
+    body.discord_events=$$('[id^="de-"]',v).filter(i=>i.checked).map(i=>i.id.slice(3));
+    act(`/api/servers/${enc(sid)}`+'/settings',body,T('Impostazioni salvate')).then(r=>{done();A.srv=r;head(r.name,`#/s/${enc(sid)}/more`)})};
   if(A.me.admin)$('#sdel').onclick=()=>sheet(`<h3>${esc(T('Eliminare {0}?',s.name))}</h3><p>${T('Il server sparisce dal pannello. Spegnilo prima.')}</p>
     ${chk('dfiles',false,'Cancella anche tutti i file','Mondo, plugin e configurazioni. I backup restano.')}
     <label class="f"><span>${T('Scrivi il nome del server per confermare')}</span><input type="text" id="dname" autocomplete="off"></label>
     <div class="grid2"><button class="btn" data-close>${T('Annulla')}</button><button class="btn bad" id="dok">${T('Elimina')}</button></div>`,el=>{
     el.querySelector('#dok').onclick=()=>{if(el.querySelector('#dname').value.trim()!==s.name)return toast(T('Il nome non corrisponde'));
       act(`/api/servers/${enc(sid)}/delete`,{delete_files:el.querySelector('#dfiles').checked},T('Server eliminato')).then(()=>{closeSheet();location.hash='#/'})}});
+}
+
+/* aggiornamenti del file del server */
+function updatesView(v,sid){
+  const base=`/api/servers/${enc(sid)}/updates`,s=A.srv,st=s.settings;
+  const modeTxt={off:T('Spenti'),build:T('Nuove build della stessa versione'),version:T('Anche nuove versioni di Minecraft')};
+  const load=()=>api(base).then(r=>{
+    const cur=`${esc(typeName(r.current.type))} ${esc(r.current.version)}${r.current.build?' · build '+esc(r.current.build):''}`;
+    const pend=[r.pending.jar&&r.pending.jar.label,...r.pending.plugins].filter(Boolean);
+    const opt=(t,mode,sub)=>t?`<div class="list-row">${I.up}<span class="grow"><b>${esc(t.label)}</b><span class="sub">${T(sub)}</span></span><button class="btn sm pri" data-up="${mode}" data-l="${esc(t.label)}">${T('Installa')}</button></div>`:'';
+    v.innerHTML=`<div id="jobs"></div><div class="card"><h2>${T('File del server')}</h2><div class="meta" style="margin-bottom:8px">${T('Adesso: {0}',cur)}</div>
+      ${pend.length?`<div class="note">${T('Pronti, si installano al prossimo riavvio: {0}',esc(pend.join(', ')))}</div>`:''}
+      ${!r.supported?`<div class="empty">${T('Gli aggiornamenti funzionano con Paper, Purpur, Vanilla e Fabric avviati da un file .jar.')}</div>`
+       :r.error?`<div class="empty">${esc(T(r.error))}</div>`
+       :(opt(r.build,'build','Nuova build, stessa versione di Minecraft')+opt(r.version,'version','Nuova versione di Minecraft: prima faccio un backup del mondo'))||`<div class="empty">${T('È già aggiornato')}</div>`}</div>
+      <div class="card"><h2>${T('In automatico')}</h2><div class="meta">${T('File del server: {0}',modeTxt[st.auto_update])}<br>${s.plugins?T('Plugin da Modrinth: {0}',st.auto_plugins?T('sì'):T('no'))+'<br>':''}${T('Controllo ogni 6 ore')}${st.update_restart?' · '+T('riavvia da solo quando c\'è qualcosa di nuovo'):''}</div>
+      ${can('settings')?`<a class="btn wide" style="margin-top:12px" href="#/s/${enc(sid)}/settings">${I.gear}${T('Cambia nelle impostazioni')}</a>`:''}</div>`;
+    $$('[data-up]',v).forEach(b=>b.onclick=()=>{const on=['online','starting'].includes(A.srv.state),jump=b.dataset.up==='version';
+      sheet(`<h3>${esc(T('Installare {0}?',b.dataset.l))}</h3><p>${jump?T('Si passa a una nuova versione di Minecraft: il mondo viene convertito e non si può tornare indietro. Prima faccio un backup. Alcuni plugin potrebbero non funzionare finché non vengono aggiornati.'):T('Il file nuovo viene scaricato e messo al posto di quello vecchio al prossimo riavvio. Il vecchio resta in .astral-update/old.')}</p>
+        ${on?`<label class="check" style="margin-bottom:12px"><input type="checkbox" id="urs" checked><span>${T('Riavvia subito')}<small>${T('Avvisa i giocatori un minuto prima')}</small></span></label>`:''}
+        <div class="grid2"><button class="btn" data-close>${T('Annulla')}</button><button class="btn pri" id="uok">${T('Installa')}</button></div>`,el=>el.querySelector('#uok').onclick=()=>{
+        const rs=el.querySelector('#urs');closeSheet();act(base,{mode:b.dataset.up,restart:!!(rs&&rs.checked)},T('Aggiornamento avviato')).then(r=>{showJobs();waitJob(r.job,()=>loadSrv(sid).then(load))})})});
+    showJobs();
+  }).catch(e=>v.innerHTML=`<div class="card empty">${esc(e.message)}</div>`);
+  const showJobs=()=>loadSrv(sid).then(s=>{const j=$('#jobs');j&&(j.innerHTML=jobsCard(s.jobs))}).catch(()=>{});
+  load();every(showJobs,2000);
+}
+
+/* plugin: installati, aggiornamenti e negozio Modrinth */
+function pluginsView(v,sid){
+  const base=`/api/servers/${enc(sid)}/plugins`,word=A.srv.type==='fabric'?T('mod'):T('plugin');
+  const icon=u=>u?`<img class="picon" src="${esc(u)}" alt="" loading="lazy">`:I.puzzle;
+  v.innerHTML=`<div id="jobs"></div><div class="card"><h2>${T('Installati')}</h2><div id="plist"><div class="empty"><span class="spin"></span> ${T('Controllo su Modrinth…')}</div></div></div>
+    <div class="card"><h2>${T('Aggiungi')}</h2><form class="field" id="psf"><input type="search" id="psq" placeholder="${esc(T('Cerca su Modrinth'))}" autocapitalize="off" autocomplete="off"><button class="btn pri">${T('Cerca')}</button></form>
+    <label class="check" style="margin:10px 0 0"><input type="checkbox" id="psall"><span>${T('Mostra anche quelli non dichiarati per la {0}',esc(A.srv.version))}</span></label><div id="pres"></div></div>`;
+  const running=()=>['online','starting'].includes(A.srv.state);
+  const after=r=>{showJobs();waitJob(r.job,()=>loadSrv(sid).then(load))};
+  const load=()=>api(base).then(r=>{const ups=r.plugins.filter(p=>p.latest&&p.enabled&&!p.pending);
+    $('#plist').innerHTML=(r.adding.length?`<div class="note">${T('Pronti per il prossimo riavvio: {0}',esc(r.adding.join(', ')))}</div>`:'')
+      +(ups.length?`<button class="btn pri wide" id="pall" style="margin-bottom:8px">${I.up}${T('Aggiorna tutti ({0})',ups.length)}</button>`:'')
+      +(r.plugins.length?r.plugins.map(p=>`<button class="list-row" data-f="${esc(p.file)}">${icon(p.project&&p.project.icon)}<span class="grow"><b>${esc(p.project?p.project.title:p.file)}</b><span class="sub">${p.current?esc(p.current)+' · ':''}${esc(p.file)}</span></span>${!p.enabled?`<span class="tag">${T('SPENTO')}</span>`:p.pending?`<span class="tag">${T('IN ATTESA')}</span>`:p.latest?`<span class="tag up">${esc(p.latest.version)}</span>`:''}</button>`).join('')
+        :`<div class="empty">${T('Nessun {0} nella cartella {1}',word,esc(r.dir))}</div>`);
+    const all=$('#pall');all&&(all.onclick=()=>upd(null,T('Aggiornare {0} plugin?',ups.length)));
+    $$('[data-f]',v).forEach(b=>b.onclick=()=>{const p=r.plugins.find(x=>x.file===b.dataset.f);
+      sheet(`<h3>${esc(p.project?p.project.title:p.file)}</h3><p>${esc(p.file)}${p.current?'<br>'+T('Versione {0}',esc(p.current)):''}${p.latest?'<br><b>'+T('Disponibile: {0}',esc(p.latest.version))+'</b>':''}${p.project?'':'<br>'+T('Non trovato su Modrinth: va aggiornato a mano.')}</p><div style="display:grid;gap:10px">
+        ${p.latest&&p.enabled&&!p.pending?`<button class="btn pri" id="pu">${I.up}${T('Aggiorna')}</button>`:''}
+        <button class="btn ${p.enabled?'bad':''}" id="pt">${p.enabled?T('Disattiva'):T('Riattiva')}</button>
+        ${p.project&&p.project.slug?`<a class="btn" href="https://modrinth.com/project/${enc(p.project.slug)}" target="_blank" rel="noopener">${T('Pagina su Modrinth')}</a>`:''}<button class="btn" data-close>${T('Chiudi')}</button></div>`,el=>{
+        const u=el.querySelector('#pu');u&&(u.onclick=()=>{closeSheet();upd([p.file],T('Aggiornare {0}?',p.project.title))});
+        el.querySelector('#pt').onclick=()=>act(base+'/toggle',{file:p.file},p.enabled?T('Disattivato: vale dal prossimo riavvio'):T('Riattivato: vale dal prossimo riavvio')).then(()=>{closeSheet();load()});
+      })});
+  }).catch(e=>$('#plist').innerHTML=`<div class="empty">${esc(e.message)}</div>`);
+  const upd=(files,title)=>{const on=running();sheet(`<h3>${esc(title)}</h3><p>${T('Le versioni nuove si installano al prossimo riavvio; le vecchie restano in .astral-update/old.')}</p>
+    ${on?`<label class="check" style="margin-bottom:12px"><input type="checkbox" id="prs" checked><span>${T('Riavvia subito')}<small>${T('Avvisa i giocatori un minuto prima')}</small></span></label>`:''}
+    <div class="grid2"><button class="btn" data-close>${T('Annulla')}</button><button class="btn pri" id="pok">${T('Aggiorna')}</button></div>`,el=>el.querySelector('#pok').onclick=()=>{
+    const rs=el.querySelector('#prs');closeSheet();act(base+'/update',{files,restart:!!(rs&&rs.checked)},T('Aggiornamento avviato')).then(after)})};
+  const search=()=>{const box=$('#pres');box.innerHTML='<div class="empty"><span class="spin"></span></div>';
+    api(`${base}/search?q=${enc($('#psq').value)}&all=${$('#psall').checked?1:0}`).then(r=>{
+      box.innerHTML=r.hits.length?r.hits.map(h=>`<div class="list-row">${icon(h.icon)}<span class="grow"><b>${esc(h.title)}</b><span class="sub">${esc(h.description)}</span><span class="sub">${T('{0} download',h.downloads.toLocaleString(L.locale()))}${h.compatible?'':' · '+T('non dichiarato per la {0}',esc(A.srv.version))}</span></span><button class="btn sm" data-i="${esc(h.id)}" data-t="${esc(h.title)}">${T('Installa')}</button></div>`).join(''):`<div class="empty">${T('Nessun risultato')}</div>`;
+      $$('[data-i]',box).forEach(b=>b.onclick=()=>act(base+'/install',{project:b.dataset.i,title:b.dataset.t},T('Installo {0}…',b.dataset.t)).then(after));
+    }).catch(e=>box.innerHTML=`<div class="empty">${esc(e.message)}</div>`)};
+  $('#psf').onsubmit=e=>{e.preventDefault();search()};$('#psall').onchange=search;
+  const showJobs=()=>loadSrv(sid).then(s=>{const j=$('#jobs');j&&(j.innerHTML=jobsCard(s.jobs))}).catch(()=>{});
+  load();search();every(showJobs,2000);
+}
+
+/* diagnosi dei crash */
+function crashView(v,sid){
+  const SRC={crash:'crash report',console:'console di adesso',previous:"log dell'avvio prima"};
+  api(`/api/servers/${enc(sid)}/crash`).then(r=>{
+    v.innerHTML=`<div class="card"><h2>${T('Diagnosi dei crash')}</h2><div class="meta" style="margin-bottom:6px">${T("Leggo l'ultimo crash report e i log, e ti dico cosa è andato storto.")}</div>
+      ${r.causes.length?r.causes.map((c,i)=>`<div class="cause"><b>${esc(T(c.title))}</b><p>${esc(T(c.detail))}</p><p class="fix">${I.check}${esc(T(c.fix))}</p>
+        ${c.line?`<code class="cline">${esc(c.line)}</code>`:''}<div class="meta">${fmtT(c.time)} · ${T(SRC[c.source]||c.source)}</div>
+        ${c.plugin&&c.plugin.file&&can('files')?`<button class="btn sm bad" data-off="${esc(c.plugin.file)}" style="margin-top:8px">${T('Disattiva {0}',esc(c.plugin.name))}</button>`:''}</div>`).join('')
+        :`<div class="empty">${T('Non vedo errori nei log recenti.')}</div>`}</div>
+      ${A.srv.plugins&&can('files')?`<a class="btn wide" href="#/s/${enc(sid)}/plugins">${I.puzzle}${T('Vai ai plugin')}</a>`:''}`;
+    $$('[data-off]',v).forEach(b=>b.onclick=()=>confirm2(T('Disattivare {0}?',b.dataset.off),T('Il file viene rinominato in .disabled: puoi riattivarlo quando vuoi dalla pagina Plugin. Vale dal prossimo avvio.'),T('Disattiva'),'bad',
+      ()=>act(`/api/servers/${enc(sid)}/plugins/toggle`,{file:b.dataset.off},T('Disattivato')).then(()=>b.remove())));
+  }).catch(e=>v.innerHTML=`<div class="card empty">${esc(e.message)}</div>`);
 }
 
 /* ---------- nuovo server ---------- */
@@ -481,7 +597,8 @@ function admin(v,tab){
   return api('/api/panel').then(r=>{
     v.innerHTML=top+`<form class="card" id="pf"><h2>${T('Pannello')}</h2><label class="f"><span>${T('Nome del pannello')}</span><input type="text" id="ptitle" value="${esc(r.title)}" maxlength="40"></label><button class="btn pri wide">${T('Salva')}</button></form>
       <div class="card"><h2>${T('Informazioni')}</h2><div class="meta">${T('Astral Panel {0}',esc(r.version))}<br>${T('Dati in ')}<code>${esc(r.data)}</code><br><a href="https://github.com/gigaastral/astral-panel" target="_blank" rel="noopener">${T('Progetto su GitHub')}</a></div></div>`;
-    $('#pf').onsubmit=e=>{e.preventDefault();act('/api/panel',{title:$('#ptitle').value},T('Salvato')).then(r=>{A.me.title=r.title;paintBrand()})}});
+    const done=draft($('#pf'),'panel');
+    $('#pf').onsubmit=e=>{e.preventDefault();act('/api/panel',{title:$('#ptitle').value},T('Salvato')).then(r=>{done();A.me.title=r.title;paintBrand()})}});
 }
 function editUser(u,r,done){const isNew=!u;u=u||{name:'',admin:false,servers:{}};
   sheet(`<h3>${isNew?T('Nuovo utente'):esc(u.name)}</h3><form id="uf">
@@ -518,7 +635,7 @@ function account(v){
   $('#loa').onclick=()=>confirm2(T('Uscire ovunque?'),T('Dovrai rifare il login su ogni dispositivo, compreso questo.'),T('Esci ovunque'),'bad',()=>api('/api/me',{logout_all:true}).finally(()=>{A.me=null;showLogin()}));
 }
 
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&A.me&&!$('#main').hidden)A.timers.length||render()});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&A.me&&!$('#main').hidden&&!A.dirty)A.timers.length||render()});
 if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});
 paintBrand();
 (L.lang?Promise.resolve():pickLang()).then(()=>boot()).catch(()=>showLogin());

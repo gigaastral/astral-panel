@@ -5,6 +5,7 @@ import time
 import traceback
 
 JOBS = {}
+ON_DONE = []        # funzioni chiamate quando un lavoro finisce (es. notifiche)
 
 
 class Job(dict):
@@ -30,6 +31,11 @@ def start(kind, sid, user, fn, label):
             j.update(status="error", msg=str(e) or e.__class__.__name__)
             traceback.print_exc()
         j["ended"] = int(time.time())
+        for cb in ON_DONE:
+            try:
+                cb(j)
+            except Exception:  # noqa: BLE001
+                traceback.print_exc()
     threading.Thread(target=run, daemon=True).start()
     return j
 
