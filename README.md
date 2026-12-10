@@ -65,6 +65,7 @@ Every server is a real `systemd` service: it survives panel restarts and updates
 | 🔄 | **Auto-updates** | Keeps the server jar fresh: new builds of the same version, or even the next Minecraft version as soon as Paper/Purpur release it (with a world backup first and the right Java installed for you). New files are swapped in at the next restart, old ones are kept. |
 | 🧩 | **Plugin store** | Search and install plugins & mods from Modrinth, see which ones have updates, update them all in one tap — or automatically. |
 | 🩺 | **Crash diagnosis** | When a server crashes, the panel reads the crash report and logs and tells you in plain words what broke (an outdated plugin, wrong Java, port taken, out of memory…) with a one-tap fix. |
+| 🆕 | **Update alerts** | When a new Astral Panel release is out, admins see it when they open the panel or the app, and operators get a message in the Minecraft chat. |
 | 🔔 | **Discord notifications** | A webhook per server: started, stopped, crashed (with the reason), players joining and leaving, backups, updates. |
 | ⏰ | **Schedules** | Restarts, backups, start/stop and custom commands — daily at a time or every *N* hours, with an in-game countdown for players. |
 | 🔐 | **Users & permissions** | Give friends access to only *some* servers and only *some* powers: power, console, players, files, backups, schedules, settings. |
@@ -159,6 +160,7 @@ panel/            the backend — Python standard library only
 ├── updates.py    server jar & Modrinth plugin updates
 ├── crash.py      crash diagnosis
 ├── notify.py     Discord notifications
+├── selfupdate.py new Astral Panel releases
 ├── files.py      sandboxed file manager
 ├── scheduler.py  scheduled tasks
 ├── auth.py       users, sessions, permissions, audit log

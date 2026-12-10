@@ -153,3 +153,5 @@ input:focus,select:focus,textarea:focus{border-color:var(--acc);outline:none}
 .cause .fix{display:flex;gap:8px;align-items:flex-start;font-weight:600}.cause .fix svg{width:18px;height:18px;flex:none;color:var(--acc);margin-top:2px}
 .cline{display:block;font-size:12px;padding:8px;border-radius:8px;background:var(--slot);overflow-wrap:anywhere;margin:6px 0}
 .note svg{width:16px;height:16px;vertical-align:-3px}
+.card.upd{display:flex;gap:12px;align-items:center;width:100%;text-align:left;color:inherit;border:2px solid var(--acc)}
+.card.upd svg{width:30px;height:30px;flex:none;color:var(--acc)}.card.upd .sub{display:block;font-size:14px;color:var(--soft)}

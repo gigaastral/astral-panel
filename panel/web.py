@@ -18,6 +18,7 @@ import jobs
 import mc
 import notify
 import scheduler
+import selfupdate
 import servers
 import store
 import updates
@@ -243,7 +244,7 @@ def route(h, method, path, q, b, user):  # noqa: C901 - un solo posto per tutte 
             return {"ok": True}
         c = store.config()
         return {"user": user, "admin": auth.is_admin(user), "title": c["title"], "version": store.VERSION,
-                "demo": store.DEMO}
+                "demo": store.DEMO, "update": selfupdate.available() if auth.is_admin(user) else None}
 
     if path == "/api/overview":
         lst = [servers.summary(s) for s in servers.all_servers() if auth.can(user, s["id"])]

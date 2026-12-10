@@ -110,7 +110,20 @@ async function boot(){
   A.me=await api('/api/me');paintBrand();
   $('#login').hidden=true;$('#main').hidden=false;$('#adminb').hidden=!A.me.admin;
   render();
+  if(A.me.update)showUpdate();
 }
+
+/* ---------- nuova versione del pannello ---------- */
+function copyText(t){if(navigator.clipboard&&window.isSecureContext)return navigator.clipboard.writeText(t);
+  const a=document.createElement('textarea');a.value=t;a.style.position='fixed';a.style.opacity='0';document.body.appendChild(a);a.select();
+  try{document.execCommand('copy')}finally{a.remove()}return Promise.resolve()}
+function showUpdate(){const u=A.me.update;A.updShown=Date.now();
+  sheet(`<h3>${esc(T('È uscito Astral Panel v{0}',u.version))}</h3><p>${T('Hai la v{0}. Per aggiornare, sulla macchina del pannello lancia:',esc(u.current))}</p>
+    <code class="cline" id="ucmd">${esc(u.command)}</code><p class="meta">${T('Server, mondi e impostazioni restano come sono.')}</p>
+    <div style="display:grid;gap:10px"><button class="btn pri" id="ucp">${T('Copia il comando')}</button>
+    ${u.url?`<a class="btn" href="${esc(u.url)}" target="_blank" rel="noopener">${T('Cosa c\'è di nuovo')}</a>`:''}<button class="btn" data-close>${T('Più tardi')}</button></div>`,
+    el=>el.querySelector('#ucp').onclick=()=>copyText(u.command).then(()=>toast(T('Comando copiato')),()=>toast(T('Copialo a mano'))))}
+const updateBanner=()=>A.me&&A.me.update?`<button class="card upd" id="updb">${I.up}<span><b>${esc(T('È uscito Astral Panel v{0}',A.me.update.version))}</b><span class="sub">${T('Tocca per vedere come aggiornare')}</span></span></button>`:'';
 
 /* ---------- router ---------- */
 function parse(){const p=(location.hash.replace(/^#\/?/,'')||'').split('/').filter(Boolean).map(decodeURIComponent);
@@ -173,9 +186,10 @@ function home(v){
     const list=o.servers.map(s=>{const on=s.state==='online';return `<div class="card srv ${on?'on':s.state==='offline'||s.state==='crashed'?'off':''}" data-go="#/s/${enc(s.id)}" role="link" tabindex="0">
       ${block()}<div><h3>${esc(s.name)}</h3>${pill(s.state)}<div class="stats"><span><b>${s.ping?s.ping.players+'/'+s.ping.max:'–'}</b> ${T('giocatori')}</span><span>CPU <b>${s.cpu.toFixed(0)}%</b></span><span>RAM <b>${fmtB(s.mem)}</b></span><span>${T('porta')} <b>${s.port}</b></span></div></div>
       </div>`}).join('');
-    v.innerHTML=jobsCard(o.jobs)+(list||`<div class="card empty">${A.me.admin?T('Ancora nessun server: creane uno!'):T('Non hai ancora accesso a nessun server. Chiedi a un amministratore.')}</div>`)
+    v.innerHTML=updateBanner()+jobsCard(o.jobs)+(list||`<div class="card empty">${A.me.admin?T('Ancora nessun server: creane uno!'):T('Non hai ancora accesso a nessun server. Chiedi a un amministratore.')}</div>`)
       +(A.me.admin?`<a class="btn pri wide" href="#/new" style="margin-bottom:14px">${I.plus}${T('Nuovo server')}</a>`:'')
       +(m?`<div class="split"><div class="card"><h2>${T('La macchina')}</h2>${meter('CPU',m.cpu,`${m.cpu.toFixed(0)}% · ${m.cores} core`)}${meter(T('Memoria'),100*m.mem_used/(m.mem_total||1),m.mem_total?T('{0} di {1}',fmtB(m.mem_used),fmtB(m.mem_total)):T('n/d'))}${meter(T('Disco'),100*m.disk_used/(m.disk_total||1),T('{0} di {1}',fmtB(m.disk_used),fmtB(m.disk_total)))}${m.uptime?`<div class="meta">${T('Accesa da {0}',fmtUp(m.uptime))}</div>`:''}</div>${chartCard(['CPU'])}</div>`:'');
+    const ub=$('#updb');ub&&(ub.onclick=showUpdate);
     $$('[data-go]',v).forEach(c=>{c.onclick=()=>location.hash=c.dataset.go;c.onkeydown=e=>{if(e.key==='Enter')location.hash=c.dataset.go}});
     if(m){go=bindChart(v,()=>mhist,[{idx:1,unit:'%',min:10,fmt:x=>x.toFixed(0)+'%'}]);go()}
   };
@@ -637,6 +651,9 @@ function account(v){
 }
 
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&A.me&&!$('#main').hidden&&!A.dirty)A.timers.length||render()});
+// tornando nel pannello o nell'app: ricontrolla se c'è una nuova versione (al massimo un avviso ogni 30 minuti)
+document.addEventListener('visibilitychange',()=>{if(document.hidden||!A.me||!A.me.admin)return;
+  api('/api/me').then(m=>{A.me.update=m.update;if(m.update&&Date.now()-(A.updShown||0)>18e5&&!$('#sheet').classList.contains('open'))showUpdate()}).catch(()=>{})});
 if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});
 paintBrand();
 (L.lang?Promise.resolve():pickLang()).then(()=>boot()).catch(()=>showLogin());

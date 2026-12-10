@@ -5,6 +5,7 @@ import threading
 import time
 import urllib.request
 
+import selfupdate
 import store
 
 WEBHOOK_RE = re.compile(r"^https://(?:(?:ptb|canary)\.)?discord(?:app)?\.com/api/webhooks/\d+/[\w-]+$")
@@ -66,6 +67,7 @@ def on_sample(s, x, prev_active, prev_names, result, status):
         return
     if a == "active" and x["ping"] and not x.get("_online_sent"):
         x["_online_sent"] = True
+        selfupdate.console_notice(s)
         event(s, "online", f"🟢 Acceso: {x['ping'].get('version', '')}".strip())
     if prev_active == "active" and a != "active":
         x["_online_sent"] = False
@@ -80,6 +82,7 @@ def on_sample(s, x, prev_active, prev_names, result, status):
                   + "\n\n" + why)
     if x["ping"] is not None and prev_names is not None:
         now = set(x["ping"].get("sample") or [])
+        selfupdate.tell_ops(s, x, sorted(now - prev_names))
         for n in sorted(now - prev_names):
             event(s, "join", f"➡️ **{n}** è entrato")
         for n in sorted(prev_names - now):

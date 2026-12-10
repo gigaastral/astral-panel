@@ -21,6 +21,7 @@ import jobs  # noqa: E402
 import notify  # noqa: E402
 import updates  # noqa: E402
 import scheduler  # noqa: E402
+import selfupdate  # noqa: E402
 import servers  # noqa: E402
 import store  # noqa: E402
 import web  # noqa: E402
@@ -71,6 +72,7 @@ def main():
     threading.Thread(target=servers.sampler, daemon=True).start()
     threading.Thread(target=scheduler.loop, daemon=True).start()
     threading.Thread(target=updates.loop, daemon=True).start()
+    threading.Thread(target=selfupdate.loop, daemon=True).start()
     jobs.ON_DONE.append(notify.on_job_done)
     c = store.config()
     srv = ThreadingHTTPServer((c["bind"], int(c["port"])), web.Handler)
