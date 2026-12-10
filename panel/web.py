@@ -229,6 +229,8 @@ def server_detail(user, s):
 
 def route(h, method, path, q, b, user):  # noqa: C901 - un solo posto per tutte le rotte
     if path == "/api/me":
+        if auth.is_admin(user):
+            selfupdate.check_soon()
         if method == "POST":
             if b.get("logout_all"):
                 auth.logout_all(user)

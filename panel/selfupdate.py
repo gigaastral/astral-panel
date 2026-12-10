@@ -15,7 +15,9 @@ import store
 RELEASES = "https://api.github.com/repos/gigaastral/astral-panel/releases/latest"
 INSTALL_URL = "https://raw.githubusercontent.com/gigaastral/astral-panel/main/install.sh"
 INSTALL = f"curl -fsSL {INSTALL_URL} | sudo bash"
-CHECK_EVERY = 6 * 3600
+CHECK_EVERY = 3600          # controllo in sottofondo ogni ora
+CHECK_ON_OPEN = 600         # e quando un amministratore apre il pannello, se l'ultimo è più vecchio di 10 minuti
+_LOCK = threading.Lock()
 LATEST = {"version": None, "url": "", "apk": "", "checked": 0}
 RUN = {"state": "idle", "started": 0, "target": None}   # aggiornamento in loco: idle / running / error
 _TOLD = set()       # (server, giocatore) già avvisati da quando il server si è acceso
@@ -38,6 +40,20 @@ def check():
         d = json.loads(r.read().decode())
     apk = next((a["browser_download_url"] for a in d.get("assets", []) if a.get("name", "").endswith(".apk")), "")
     LATEST.update(version=str(d["tag_name"]).lstrip("v"), url=d.get("html_url", ""), apk=apk, checked=time.time())
+
+
+def check_soon():
+    """Chiamata all'apertura del pannello: ricontrolla in sottofondo se l'ultimo controllo è vecchio."""
+    if time.time() - LATEST["checked"] < CHECK_ON_OPEN or not _LOCK.acquire(blocking=False):
+        return
+    def run():
+        try:
+            check()
+        except Exception:  # noqa: BLE001
+            LATEST["checked"] = time.time()   # senza rete: non riprovare a ogni richiesta
+        finally:
+            _LOCK.release()
+    threading.Thread(target=run, daemon=True).start()
 
 
 def available():
