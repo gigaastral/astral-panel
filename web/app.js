@@ -100,7 +100,10 @@ function pickLang(){return new Promise(res=>{const p=$('#langpick');p.hidden=fal
   $$('[data-l]',p).forEach(b=>b.onclick=()=>{L.setLang(b.dataset.l);p.hidden=true;res()})})}
 
 /* ---------- login ---------- */
-function showLogin(){clearTimers();$('#login').hidden=false;$('#main').hidden=true;$('#nav').hidden=true;setTimeout(()=>$('#luser').focus(),50)}
+function showLogin(){clearTimers();$('#login').hidden=false;$('#main').hidden=true;$('#nav').hidden=true;
+  // nell'app Android: si può tornare all'indirizzo anche senza aver fatto il login
+  if(window.AstralApp&&window.AstralApp.openSetup){$('#lapp').hidden=false;$('#lchg').onclick=()=>window.AstralApp.openSetup()}
+  setTimeout(()=>$('#luser').focus(),50)}
 $('#lform').addEventListener('submit',async e=>{
   e.preventDefault();$('#lerr').textContent='';
   try{await api('/api/login',{user:$('#luser').value.trim(),password:$('#lpw').value});$('#lpw').value='';await boot()}
@@ -664,12 +667,13 @@ function account(v){
     </div>
   <form class="card" id="pwf"><h2>${T('Cambia password')}</h2><label class="f"><span>${T('Password attuale')}</span><input type="password" id="op" autocomplete="current-password" required></label>
   <label class="f"><span>${T('Nuova password')}</span><input type="password" id="np" autocomplete="new-password" minlength="8" required></label><button class="btn pri wide">${T('Cambia password')}</button></form>
-  <div class="card"><h2>${T('App sul telefono')}</h2>${window.AstralApp?`<p class="meta" style="margin-top:0">${T("Stai usando l'app Android.")}</p><button class="btn wide" id="chg">${T('Collega un altro pannello')}</button>`:`<p class="meta" style="margin-top:0">${T("Su Android puoi usare l'app Astral Panel, oppure dal browser: menu ⋮ › «Installa app». Su iPhone: Condividi › «Aggiungi alla schermata Home».")}</p>`}</div>
+  <div class="card"><h2>${T('App sul telefono')}</h2>${window.AstralApp?`<p class="meta" style="margin-top:0">${T("Stai usando l'app Android.")}</p><button class="btn wide" id="chg">${T('Collega un altro pannello')}</button>${window.AstralApp.forgetPanel?`<button class="btn wide" id="fgt" style="margin-top:10px">${T('Scollega questo pannello')}</button><p class="meta">${T("Esci e fa dimenticare all'app questo indirizzo.")}</p>`:''}`:`<p class="meta" style="margin-top:0">${T("Su Android puoi usare l'app Astral Panel, oppure dal browser: menu ⋮ › «Installa app». Su iPhone: Condividi › «Aggiungi alla schermata Home».")}</p>`}</div>
   <div class="grid2"><button class="btn" id="lo">${T('Esci')}</button><button class="btn bad" id="loa">${T('Esci ovunque')}</button></div>`;
   $$('[data-lang]',v).forEach(b=>b.onclick=()=>{L.setLang(b.dataset.lang);render()});
   $$('[data-acc]',v).forEach(b=>b.onclick=()=>{L.setAccent(b.dataset.acc);$$('[data-acc]',v).forEach(x=>x.setAttribute('aria-pressed',x===b))});
   $('#pwf').onsubmit=e=>{e.preventDefault();act('/api/me',{old_password:$('#op').value,new_password:$('#np').value},T('Password cambiata')).then(()=>{$('#op').value=$('#np').value=''})};
   if(window.AstralApp)$('#chg').onclick=()=>window.AstralApp.openSetup();
+  const fg=$('#fgt');fg&&(fg.onclick=()=>api('/api/logout',{}).catch(()=>{}).finally(()=>window.AstralApp.forgetPanel()));
   $('#lo').onclick=()=>api('/api/logout',{}).finally(()=>{A.me=null;showLogin()});
   $('#loa').onclick=()=>confirm2(T('Uscire ovunque?'),T('Dovrai rifare il login su ogni dispositivo, compreso questo.'),T('Esci ovunque'),'bad',()=>api('/api/me',{logout_all:true}).finally(()=>{A.me=null;showLogin()}));
 }

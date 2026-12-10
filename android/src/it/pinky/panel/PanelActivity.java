@@ -1,19 +1,24 @@
 package it.pinky.panel;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.app.DownloadManager;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.content.SharedPreferences;
 import android.content.res.Configuration;
 import android.graphics.Insets;
 import android.net.Uri;
+import android.net.http.SslError;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
 import android.view.View;
 import android.view.WindowInsets;
+import android.view.inputmethod.InputMethodManager;
 import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
+import android.webkit.SslErrorHandler;
 import android.webkit.URLUtil;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -21,16 +26,21 @@ import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
+import android.webkit.WebStorage;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 import android.widget.Toast;
 
 import java.util.HashMap;
+import java.util.Locale;
 import java.util.Map;
 
 /** Astral Panel: il pannello dei server Minecraft in un'app Android. Funziona con qualsiasi pannello. */
 public class PanelActivity extends Activity {
     private static final int PICK_FILES = 7;
+    private static final int ASK_LOCAL = 8;
+    /** Android 17+: senza questo permesso l'app non raggiunge gli indirizzi di casa (192.168.x.x…). */
+    private static final String LOCAL_NETWORK = "android.permission.ACCESS_LOCAL_NETWORK";
     private static final Map<String, Integer> HUES = new HashMap<>();
     static {
         HUES.put("red", 2); HUES.put("pink", 333); HUES.put("lilac", 272);
@@ -44,6 +54,8 @@ public class PanelActivity extends Activity {
     private volatile boolean onSetup = false;
     private boolean showingError = false;
     private ValueCallback<Uri[]> fileCallback;
+    private String setupError = null;
+    private boolean clearOnLoad = false;  // dopo «Collega»: la cronologia riparte dal pannello (indietro non torna a vecchie schermate)   // messaggio da mostrare sotto il campo dell'indirizzo
 
     @Override
     protected void onCreate(Bundle state) {
@@ -67,7 +79,7 @@ public class PanelActivity extends Activity {
         s.setDomStorageEnabled(true);
         s.setTextZoom(100);
         s.setSupportZoom(false);
-        s.setUserAgentString(s.getUserAgentString() + " AstralPanelApp/3.0");
+        s.setUserAgentString(s.getUserAgentString() + " AstralPanelApp/6");
         CookieManager.getInstance().setAcceptCookie(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, false);
         web.addJavascriptInterface(new Bridge(), "AstralApp");
@@ -104,12 +116,23 @@ public class PanelActivity extends Activity {
 
             @Override
             public void onReceivedError(WebView view, WebResourceRequest req, WebResourceError err) {
-                if (req.isForMainFrame() && !onSetup) showError();
+                if (req.isForMainFrame() && !onSetup) showError(null);
+            }
+
+            @Override
+            public void onReceivedSslError(WebView view, SslErrorHandler h, SslError e) {
+                h.cancel();
+                if (!onSetup) showError(t("Il certificato HTTPS del pannello non è valido. Se il pannello è in casa, usa l'indirizzo con http:// e la porta (es. http://192.168.1.10:8765).",
+                        "The panel's HTTPS certificate is not valid. If the panel is at home, use the http:// address with the port (e.g. http://192.168.1.10:8765)."));
             }
 
             @Override
             public void onPageFinished(WebView view, String url) {
                 CookieManager.getInstance().flush();
+                if (clearOnLoad && url != null && isPanel(Uri.parse(url))) {
+                    clearOnLoad = false;
+                    view.clearHistory();
+                }
             }
         });
 
@@ -135,8 +158,92 @@ public class PanelActivity extends Activity {
         }
 
         if (panelUrl == null || lang() == null) showSetup();
-        else if (state != null) web.restoreState(state);
-        else web.loadUrl(panelUrl);
+        else if (state != null && !needsLocalPermission(panelUrl)) web.restoreState(state);
+        else open(panelUrl);
+    }
+
+    /* ---------- indirizzo del pannello ---------- */
+    /** Indirizzo di casa/LAN: 10.x, 172.16-31.x, 192.168.x, 100.64-127.x, 169.254.x, localhost, nomi senza punto, .local/.lan/.home. */
+    static boolean isLocalHost(String host) {
+        if (host == null) return false;
+        String h = host.toLowerCase(Locale.ROOT);
+        if (h.equals("localhost") || !h.contains(".") || h.endsWith(".local") || h.endsWith(".lan") || h.endsWith(".home") || h.endsWith(".internal")) return true;
+        String[] p = h.split("\\.");
+        if (p.length != 4) return false;
+        int[] n = new int[4];
+        try { for (int i = 0; i < 4; i++) { n[i] = Integer.parseInt(p[i]); if (n[i] < 0 || n[i] > 255) return false; } }
+        catch (NumberFormatException e) { return false; }
+        return n[0] == 10 || n[0] == 127 || (n[0] == 172 && n[1] >= 16 && n[1] <= 31) || (n[0] == 192 && n[1] == 168)
+                || (n[0] == 169 && n[1] == 254) || (n[0] == 100 && n[1] >= 64 && n[1] <= 127);
+    }
+
+    /** Da quello che scrive la persona a un indirizzo pulito (schema://host[:porta]/), oppure null se non è valido.
+     *  Senza http:// o https://: per gli indirizzi di casa o con una porta usa http, altrimenti https. */
+    static String normalize(String raw) {
+        String u = raw == null ? "" : raw.trim().replace(" ", "");
+        if (u.isEmpty()) return null;
+        String low = u.toLowerCase(Locale.ROOT);
+        if (!low.startsWith("http://") && !low.startsWith("https://")) {
+            Uri guess = Uri.parse("http://" + u);
+            boolean plain = isLocalHost(guess.getHost()) || (guess.getPort() > 0 && guess.getPort() != 443);
+            u = (plain ? "http://" : "https://") + u;
+        }
+        Uri p = Uri.parse(u);
+        String host = p.getHost();
+        if (host == null || host.isEmpty() || host.contains("_")) return null;
+        String scheme = p.getScheme().toLowerCase(Locale.ROOT);
+        int port = p.getPort();
+        if (port == 0 || port > 65535) return null;
+        boolean defaultPort = port < 0 || (scheme.equals("http") && port == 80) || (scheme.equals("https") && port == 443);
+        return scheme + "://" + host.toLowerCase(Locale.ROOT) + (defaultPort ? "" : ":" + port) + "/";
+    }
+
+    private boolean needsLocalPermission(String url) {
+        return Build.VERSION.SDK_INT >= 37 && isLocalHost(Uri.parse(url).getHost())
+                && checkSelfPermission(LOCAL_NETWORK) != PackageManager.PERMISSION_GRANTED;
+    }
+
+    /** Apre il pannello; se è in casa e manca il permesso della rete locale, prima lo chiede. */
+    private void open(String url) {
+        showingError = false;
+        InputMethodManager im = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+        if (im != null) im.hideSoftInputFromWindow(web.getWindowToken(), 0);
+        if (needsLocalPermission(url)) {
+            requestPermissions(new String[]{LOCAL_NETWORK}, ASK_LOCAL);
+            return;
+        }
+        onSetup = false;
+        clearOnLoad = true;
+        web.loadUrl(url);
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int req, String[] perms, int[] res) {
+        super.onRequestPermissionsResult(req, perms, res);
+        if (req != ASK_LOCAL || panelUrl == null) return;
+        if (res.length > 0 && res[0] == PackageManager.PERMISSION_GRANTED) {
+            onSetup = false;
+            clearOnLoad = true;
+            web.loadUrl(panelUrl);
+        } else {
+            showNoPermission();
+        }
+    }
+
+    /** Scollega del tutto: dimentica indirizzo, login, cookie e dati salvati del pannello. */
+    private void forget() {
+        prefs.edit().remove("url").apply();
+        panelUrl = null;
+        showingError = false;
+        CookieManager.getInstance().removeAllCookies(null);
+        CookieManager.getInstance().flush();
+        WebStorage.getInstance().deleteAllData();
+        web.clearCache(true);
+        web.clearHistory();
+        web.clearFormData();
+        setupError = null;
+        showSetup();
+        Toast.makeText(this, t("Pannello scollegato", "Panel disconnected"), Toast.LENGTH_SHORT).show();
     }
 
     /* ---------- lingua e colore ---------- */
@@ -181,22 +288,21 @@ public class PanelActivity extends Activity {
 
     /** Ponte per la pagina: solo la schermata di configurazione può cambiare indirizzo. */
     class Bridge {
+        /** Dalla schermata «Collega»: "" se va bene, altrimenti il messaggio d'errore da mostrare. */
         @JavascriptInterface
-        public void setPanelUrl(String raw) {
-            if (!onSetup) return;
-            String u = raw == null ? "" : raw.trim();
-            if (u.isEmpty()) return;
-            if (!u.startsWith("http://") && !u.startsWith("https://")) u = "https://" + u;
-            Uri parsed = Uri.parse(u);
-            if (parsed.getHost() == null || parsed.getHost().isEmpty()) return;
-            String clean = parsed.getScheme() + "://" + parsed.getHost() + (parsed.getPort() > 0 ? ":" + parsed.getPort() : "") + "/";
+        public String setPanelUrl(String raw) {
+            if (!onSetup) return t("Riapri la schermata dell'indirizzo e riprova", "Reopen the address screen and try again");
+            String clean = normalize(raw);
+            if (clean == null) return t("Indirizzo non valido. Esempio: http://192.168.1.10:8765", "Invalid address. Example: http://192.168.1.10:8765");
             prefs.edit().putString("url", clean).apply();
             runOnUiThread(() -> {
                 panelUrl = clean;
-                onSetup = false;
+                setupError = null;
+                CookieManager.getInstance().flush();
                 web.clearHistory();
-                web.loadUrl(clean);
+                open(clean);
             });
+            return "";
         }
 
         @JavascriptInterface
@@ -204,9 +310,29 @@ public class PanelActivity extends Activity {
             runOnUiThread(PanelActivity.this::showSetup);
         }
 
+        /** Scollega l'app dal pannello (dimentica indirizzo e login). */
+        @JavascriptInterface
+        public void forgetPanel() {
+            runOnUiThread(PanelActivity.this::forget);
+        }
+
+        @JavascriptInterface
+        public void retry() {
+            runOnUiThread(() -> { if (panelUrl != null) open(panelUrl); else showSetup(); });
+        }
+
+        @JavascriptInterface
+        public void openAppSettings() {
+            runOnUiThread(() -> {
+                try {
+                    startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName())));
+                } catch (Exception ignored) { }
+            });
+        }
+
         @JavascriptInterface
         public String version() {
-            return "5";
+            return "6";
         }
 
         @JavascriptInterface
@@ -244,6 +370,7 @@ public class PanelActivity extends Activity {
             + "input{width:100%;box-sizing:border-box;min-height:50px;padding:10px 14px;border-radius:12px;border:2px solid hsl(" + h + " 76% 84%);background:transparent;color:inherit;font-size:16px;margin-bottom:12px}"
             + "button,a.b{display:block;width:100%;padding:15px;border:0;border-radius:14px;background:" + acc + ";color:#fff;font-weight:800;font-size:16px;text-decoration:none;box-shadow:0 4px 0 hsl(" + h + " 61% 40%);margin-bottom:12px}"
             + ".s{background:light-dark(hsl(" + h + " 100% 91%),hsl(" + h + " 53% 19%));color:inherit;box-shadow:none}"
+            + ".err{color:#ff5a5a;font-weight:700;opacity:1;margin:-4px 0 14px}"
             + ".k{width:96px;height:96px;margin:auto;background:linear-gradient(hsl(" + h + " 100% 68%) 0 38%,hsl(" + h + " 36% 43%) 38%);border-radius:4px}.off{filter:grayscale(.7)}</style>";
     }
 
@@ -251,8 +378,13 @@ public class PanelActivity extends Activity {
         return "Astral Panel";
     }
 
+    private static String html(String v) {
+        return v == null ? "" : v.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("'", "&#39;").replace("\"", "&quot;");
+    }
+
     private void showSetup() {
         onSetup = true;
+        showingError = false;
         String html;
         if (lang() == null) {
             html = "<!DOCTYPE html><html><head>" + style() + "</head><body><div class='c'><div class='k'></div><h1>" + brand() + "</h1>"
@@ -260,23 +392,46 @@ public class PanelActivity extends Activity {
                 + "<button onclick=\"AstralApp.setLang('it')\">Italiano</button><button onclick=\"AstralApp.setLang('en')\">English</button></div></body></html>";
         } else {
             String cur = panelUrl == null ? "" : panelUrl.replaceAll("/$", "");
-            html = "<!DOCTYPE html><html lang='" + lang() + "'><head>" + style() + "</head><body><form class='c' onsubmit='event.preventDefault();AstralApp.setPanelUrl(document.getElementById(\"u\").value)'>"
+            html = "<!DOCTYPE html><html lang='" + lang() + "'><head>" + style() + "</head><body><form class='c' novalidate onsubmit='event.preventDefault();"
+                + "var e=document.getElementById(\"e\"),r=AstralApp.setPanelUrl(document.getElementById(\"u\").value);e.textContent=r;e.hidden=!r'>"
                 + "<div class='k'></div><h1>" + brand() + "</h1><p>" + t("Scrivi l'indirizzo del tuo pannello, quello che usi nel browser.", "Type your panel's address, the one you use in the browser.") + "</p>"
-                + "<input id='u' type='url' inputmode='url' autocapitalize='off' autocomplete='url' placeholder='" + t("https://mioserver.it", "https://myserver.com") + "' value='" + cur.replace("'", "") + "' required>"
+                + "<input id='u' type='text' inputmode='url' autocapitalize='off' autocorrect='off' spellcheck='false' autocomplete='url' placeholder='http://192.168.1.10:8765' value='" + html(cur) + "'>"
+                + "<p id='e' class='err'" + (setupError == null ? " hidden" : "") + ">" + html(setupError) + "</p>"
                 + "<button>" + t("Collega", "Connect") + "</button>"
+                + (panelUrl != null ? "<button type='button' class='s' onclick='AstralApp.forgetPanel()'>" + t("Scollega questo pannello", "Disconnect this panel") + "</button>" : "")
+                + "<p style='font-size:14px'>" + t("Pannello in casa? Usa http://, l'indirizzo della macchina e la porta (di solito 8765), con il telefono sulla stessa rete Wi-Fi.",
+                    "Panel at home? Use http://, the machine's address and the port (usually 8765), with the phone on the same Wi-Fi.") + "</p>"
                 + "<p style='font-size:14px'>" + t("Non hai ancora un pannello? Trovi le istruzioni su", "Don't have a panel yet? Instructions at") + " github.com/gigaastral/astral-panel</p></form></body></html>";
         }
         web.loadDataWithBaseURL("about:blank", html, "text/html", "utf-8", null);
     }
 
-    private void showError() {
+    private void showError(String why) {
         showingError = true;
+        boolean local = panelUrl != null && isLocalHost(Uri.parse(panelUrl).getHost());
+        String msg = why != null ? why : local
+            ? t("Il pannello è in casa: il telefono deve essere sulla stessa rete Wi-Fi e la macchina del pannello deve essere accesa.",
+                "The panel is at home: the phone must be on the same Wi-Fi and the panel's machine must be on.")
+            : t("Controlla la connessione. Se la macchina del server &egrave; spenta, accendila dal sito del tuo hosting.",
+                "Check your connection. If the server machine is off, turn it on from your hosting provider's website.");
         String html = "<!DOCTYPE html><html><head>" + style() + "</head><body><div class='c'><div class='k off'></div>"
-            + "<h1>" + t("Pannello non raggiungibile", "Panel unreachable") + "</h1><p>"
-            + t("Controlla la connessione. Se la macchina del server &egrave; spenta, accendila dal sito del tuo hosting.",
-                "Check your connection. If the server machine is off, turn it on from your hosting provider's website.") + "</p>"
-            + "<a class='b' href='" + panelUrl + "'>" + t("Riprova", "Try again") + "</a><button class='s' onclick='AstralApp.openSetup()'>"
-            + t("Cambia indirizzo", "Change address") + "</button></div></body></html>";
+            + "<h1>" + t("Pannello non raggiungibile", "Panel unreachable") + "</h1><p><b>" + html(panelUrl == null ? "" : panelUrl.replaceAll("/$", "")) + "</b></p><p>" + msg + "</p>"
+            + "<button onclick='AstralApp.retry()'>" + t("Riprova", "Try again") + "</button>"
+            + "<button class='s' onclick='AstralApp.openSetup()'>" + t("Cambia indirizzo", "Change address") + "</button>"
+            + "<button class='s' onclick='AstralApp.forgetPanel()'>" + t("Scollega questo pannello", "Disconnect this panel") + "</button></div></body></html>";
+        web.loadDataWithBaseURL("about:blank", html, "text/html", "utf-8", null);
+    }
+
+    private void showNoPermission() {
+        showingError = true;
+        onSetup = false;
+        String html = "<!DOCTYPE html><html><head>" + style() + "</head><body><div class='c'><div class='k off'></div>"
+            + "<h1>" + t("Serve un permesso", "Permission needed") + "</h1><p>"
+            + t("Il pannello è nella tua rete di casa. Per raggiungerlo Android chiede il permesso «Dispositivi nelle vicinanze / rete locale».",
+                "The panel is on your home network. To reach it, Android needs the «Nearby devices / local network» permission.") + "</p>"
+            + "<button onclick='AstralApp.retry()'>" + t("Concedi il permesso", "Grant permission") + "</button>"
+            + "<button class='s' onclick='AstralApp.openAppSettings()'>" + t("Apri le impostazioni dell'app", "Open app settings") + "</button>"
+            + "<button class='s' onclick='AstralApp.openSetup()'>" + t("Cambia indirizzo", "Change address") + "</button></div></body></html>";
         web.loadDataWithBaseURL("about:blank", html, "text/html", "utf-8", null);
     }
 
@@ -297,8 +452,7 @@ public class PanelActivity extends Activity {
 
     private void handleBack() {
         if (onSetup && panelUrl != null && lang() != null) {
-            onSetup = false;
-            web.loadUrl(panelUrl);
+            open(panelUrl);
             return;
         }
         web.evaluateJavascript(
@@ -306,15 +460,31 @@ public class PanelActivity extends Activity {
             r -> {
                 if ("1".equals(r)) return;
                 if (web.canGoBack() && !showingError) web.goBack();
-                else moveTaskToBack(true);
+                else if (showingError || panelUrl == null) moveTaskToBack(true);
+                else askLeave();
             });
+    }
+
+    /** Indietro dalla prima pagina del pannello: uscire, cambiare indirizzo o scollegarsi (funziona con qualsiasi pannello). */
+    private void askLeave() {
+        String[] items = {t("Esci dall'app", "Leave the app"), t("Cambia indirizzo del pannello", "Change panel address"), t("Scollega questo pannello", "Disconnect this panel")};
+        new AlertDialog.Builder(this)
+            .setTitle(panelUrl.replaceAll("/$", ""))
+            .setItems(items, (d, which) -> {
+                if (which == 0) moveTaskToBack(true);
+                else if (which == 1) showSetup();
+                else forget();
+            })
+            .setNegativeButton(t("Annulla", "Cancel"), null)
+            .show();
     }
 
     @Override
     protected void onResume() {
         super.onResume();
         web.onResume();
-        if (showingError && panelUrl != null) web.loadUrl(panelUrl);
+        // tornando nell'app dopo un errore (o dopo aver dato il permesso dalle impostazioni) riprova da sola
+        if (showingError && panelUrl != null && !needsLocalPermission(panelUrl)) open(panelUrl);
     }
 
     @Override
