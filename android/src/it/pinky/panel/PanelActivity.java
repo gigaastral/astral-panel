@@ -79,7 +79,7 @@ public class PanelActivity extends Activity {
         s.setDomStorageEnabled(true);
         s.setTextZoom(100);
         s.setSupportZoom(false);
-        s.setUserAgentString(s.getUserAgentString() + " AstralPanelApp/6");
+        s.setUserAgentString(s.getUserAgentString() + " AstralPanelApp/7");
         CookieManager.getInstance().setAcceptCookie(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, false);
         web.addJavascriptInterface(new Bridge(), "AstralApp");
@@ -332,7 +332,7 @@ public class PanelActivity extends Activity {
 
         @JavascriptInterface
         public String version() {
-            return "6";
+            return "7";
         }
 
         @JavascriptInterface
