@@ -19,7 +19,7 @@ DEFAULTS = {
     "mem": "2G", "min_mem": "1G", "jvm_args": "", "launch": "jar", "jar": "server.jar", "script": "run.sh",
     "port": 25565, "autostart": True, "restart_on_crash": True, "backups_keep": 7, "tasks": [], "created": 0,
     "auto_update": "off", "update_mode": "safe", "auto_plugins": False, "update_restart": True,
-    "update_pending": None, "jar_build": "", "discord_webhook": "",
+    "update_pending": None, "jar_build": "", "discord_webhook": "", "crash_dismissed": 0,
     "discord_events": ["online", "stopped", "crash", "backup", "update"],
 }
 UPDATE_MODES = ("off", "build", "version")

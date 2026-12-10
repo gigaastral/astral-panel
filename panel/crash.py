@@ -190,11 +190,26 @@ def analyze(s, result=""):
 
 
 def latest_crash(s):
-    """Per la pagina del server: c'è un crash recente (ultime 24 ore) con una causa chiara?"""
-    cr = sorted(glob.glob(os.path.join(s["dir"], "crash-reports", "*.txt")), key=os.path.getmtime)
+    """Per la pagina del server: va mostrato un crash?
+
+    Sì se il server adesso è in crash, oppure se si è appena riacceso da solo dopo un crash (crash report
+    scritto meno di 10 minuti prima dell'avvio). No se il server è ripartito bene dopo, o se l'avviso
+    è stato chiuso."""
     st = servers.st(s["id"])
-    recent = cr and time.time() - os.path.getmtime(cr[-1]) < 86400
-    if not recent and servers.state_of(s) != "crashed":
+    state = servers.state_of(s)
+    cr = sorted(glob.glob(os.path.join(s["dir"], "crash-reports", "*.txt")), key=os.path.getmtime)
+    when = os.path.getmtime(cr[-1]) if cr else 0
+    if state == "crashed":
+        when = max(when, time.time() - 60)
+    elif not when or when <= s.get("crash_dismissed", 0) or time.time() - when > 86400:
+        return None
+    elif st["active"] == "active":
+        started = time.time() - st["uptime"]
+        if not (started - 600 <= when) or st["uptime"] > 3600:
+            return None
+    elif state != "offline":
+        return None
+    if when <= s.get("crash_dismissed", 0):
         return None
     d = analyze(s, st.get("result", ""))
     return {"title": d["causes"][0]["title"], "count": len(d["causes"]), "time": d["causes"][0]["time"]} if d["causes"] else None

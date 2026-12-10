@@ -542,6 +542,9 @@ def route(h, method, path, q, b, user):  # noqa: C901 - un solo posto per tutte 
 
     if sub == "/crash":
         need(user, sid, "console")
+        if method == "POST":
+            servers.update(sid, crash_dismissed=int(__import__("time").time()))
+            return {"ok": True}
         return crash.analyze(s, servers.st(sid).get("result", ""))
 
     if sub == "/discord-test" and method == "POST":

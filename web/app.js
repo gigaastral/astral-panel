@@ -137,7 +137,7 @@ async function render(){
 const pill=st=>`<span class="pill ${st}"><i></i>${esc(STATES[st]?T(STATES[st]):st)}</span>`;
 function meter(label,pct,detail){pct=Math.max(0,Math.min(100,pct||0));
   return `<div class="meter"><div>${esc(label)}<span>${esc(detail)}</span></div><div class="bar"><b style="width:${pct.toFixed(1)}%"></b></div></div>`}
-function jobsCard(list,title=T('Attività in corso')){const run=list.filter(j=>j.status==='running'||Date.now()/1000-j.ended<120);if(!run.length)return'';
+function jobsCard(list,title=T('Attività in corso')){const run=list.filter(j=>j.status==='running'||(j.age??Date.now()/1000-j.ended)<(j.status==='error'?120:20));if(!run.length)return'';
   return `<div class="card"><h2>${esc(title)}</h2>${run.map(j=>`<div class="job"><div class="meter"><div>${esc(T(j.label))}<span>${j.status==='error'?T('Errore'):j.status==='done'?T('Fatto'):j.progress+'%'}</span></div><div class="bar"><b style="width:${j.status==='error'?100:j.progress}%;${j.status==='error'?'background:var(--bad)':''}"></b></div></div><div class="meta">${esc(T(j.msg))}</div></div>`).join('')}</div>`}
 function waitJob(id,onDone){const t=setInterval(async()=>{try{const j=(await api('/api/jobs')).jobs.find(x=>x.id===id);if(!j||j.status==='running')return;clearInterval(t);
   if(j.status==='error')toast(T('Errore: {0}',T(j.msg)));else{toast(T(j.msg));onDone&&onDone(j)}}catch{clearInterval(t)}},1500);A.timers.push(t)}
@@ -216,8 +216,9 @@ function overview(v,sid){
       +`<div class="meta">${s.uptime?T('Acceso da {0} · ',fmtUp(s.uptime)):''}${esc(typeName(s.type))} ${esc(s.version)} · ${T('porta {0}',s.port)}</div>`;
     $('#jobs').innerHTML=jobsCard(s.jobs);
     const pend=s.pending&&[s.pending.jar&&s.pending.jar.label,...s.pending.plugins].filter(Boolean);
-    $('#alerts').innerHTML=(s.crash?`<a class="card alert" href="#/s/${enc(sid)}/crash">${I.alert}<span><b>${T('Perché si è fermato')}</b><span class="sub">${esc(T(s.crash.title))}${s.crash.count>1?' '+T('(e altro)'):''}</span></span></a>`:'')
+    $('#alerts').innerHTML=(s.crash?`<div class="card alert"><a href="#/s/${enc(sid)}/crash">${I.alert}<span><b>${T('Perché si è fermato')}</b><span class="sub">${esc(T(s.crash.title))}${s.crash.count>1?' '+T('(e altro)'):''}</span></span></a><button class="x" id="crx" aria-label="${esc(T('Chiudi'))}">×</button></div>`:'')
       +(pend&&pend.length?`<div class="note">${I.up} ${T('Aggiornamenti pronti, si installano al prossimo riavvio: {0}',esc(pend.join(', ')))}</div>`:'');
+    const x=$('#crx');x&&(x.onclick=()=>api(`/api/servers/${enc(sid)}/crash`,{}).then(()=>{A.srv.crash=null;$('#alerts .alert').remove()}).catch(e=>toast(e.message)));
   };
   paint(A.srv);
   every(()=>loadSrv(sid).then(paint).catch(()=>{}),4000);

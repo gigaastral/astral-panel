@@ -46,7 +46,9 @@ def busy(sid, kinds=None):
 
 
 def visible(filter_fn):
-    cutoff = time.time() - 3600
-    for k in [k for k, j in JOBS.items() if j["ended"] and j["ended"] < cutoff]:
+    now = time.time()
+    for k in [k for k, j in JOBS.items() if j["ended"] and j["ended"] < now - 3600]:
         JOBS.pop(k, None)
-    return sorted((dict(j) for j in JOBS.values() if filter_fn(j)), key=lambda j: -j["started"])
+    # "age": da quanti secondi è finito, misurato dal server (l'orologio del telefono può essere diverso)
+    return sorted((dict(j, age=int(now - j["ended"]) if j["ended"] else 0) for j in JOBS.values() if filter_fn(j)),
+                  key=lambda j: -j["started"])
