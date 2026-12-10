@@ -155,3 +155,4 @@ input:focus,select:focus,textarea:focus{border-color:var(--acc);outline:none}
 .note svg{width:16px;height:16px;vertical-align:-3px}
 .card.upd{display:flex;gap:12px;align-items:center;width:100%;text-align:left;color:inherit;border:2px solid var(--acc)}
 .card.upd svg{width:30px;height:30px;flex:none;color:var(--acc)}.card.upd .sub{display:block;font-size:14px;color:var(--soft)}
+.kv{display:flex;justify-content:space-between;gap:12px;padding:6px 0}.kv span{color:var(--soft)}

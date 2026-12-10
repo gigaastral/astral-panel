@@ -150,6 +150,13 @@ function panelUpdating(u){
     if(Date.now()-t0>300000){$('#upmsg').textContent=T('Ci sta mettendo troppo: ricarica la pagina tra poco, o lancia il comando a mano.');return}
     setTimeout(tick,2000)};
   setTimeout(tick,2000)}
+function appVersion(){try{return window.AstralApp&&window.AstralApp.version?String(window.AstralApp.version()):''}catch{return ''}}
+function versionsCard(){const u=A.me.update,av=appVersion();
+  return `<div class="card"><h2>${T('Versioni')}</h2>
+    <div class="kv"><span>${T('Pannello (sul server)')}</span><b>v${esc(A.me.version)}</b></div>
+    ${av?`<div class="kv"><span>${T('App Android')}</span><b>v${esc(av)}</b></div>`:''}
+    ${u?`<div class="kv"><span>${T('Ultima disponibile')}</span><b>v${esc(u.version)}</b></div><button class="btn pri wide" id="vupd" style="margin-top:12px">${I.up} ${T('Aggiorna')}</button>`
+      :A.me.admin?`<p class="meta">${T('Il pannello è aggiornato.')}</p>`:''}</div>`}
 const updateBanner=()=>A.me&&A.me.update?`<button class="card upd" id="updb">${I.up}<span><b>${esc(T('È uscito Astral Panel v{0}',A.me.update.version))}</b><span class="sub">${T('Tocca per vedere come aggiornare')}</span></span></button>`:'';
 
 /* ---------- router ---------- */
@@ -668,7 +675,9 @@ function account(v){
   <form class="card" id="pwf"><h2>${T('Cambia password')}</h2><label class="f"><span>${T('Password attuale')}</span><input type="password" id="op" autocomplete="current-password" required></label>
   <label class="f"><span>${T('Nuova password')}</span><input type="password" id="np" autocomplete="new-password" minlength="8" required></label><button class="btn pri wide">${T('Cambia password')}</button></form>
   <div class="card"><h2>${T('App sul telefono')}</h2>${window.AstralApp?`<p class="meta" style="margin-top:0">${T("Stai usando l'app Android.")}</p><button class="btn wide" id="chg">${T('Collega un altro pannello')}</button>${window.AstralApp.forgetPanel?`<button class="btn wide" id="fgt" style="margin-top:10px">${T('Scollega questo pannello')}</button><p class="meta">${T("Esci e fa dimenticare all'app questo indirizzo.")}</p>`:''}`:`<p class="meta" style="margin-top:0">${T("Su Android puoi usare l'app Astral Panel, oppure dal browser: menu ⋮ › «Installa app». Su iPhone: Condividi › «Aggiungi alla schermata Home».")}</p>`}</div>
+  ${versionsCard()}
   <div class="grid2"><button class="btn" id="lo">${T('Esci')}</button><button class="btn bad" id="loa">${T('Esci ovunque')}</button></div>`;
+  const vu=$('#vupd');vu&&(vu.onclick=showUpdate);
   $$('[data-lang]',v).forEach(b=>b.onclick=()=>{L.setLang(b.dataset.lang);render()});
   $$('[data-acc]',v).forEach(b=>b.onclick=()=>{L.setAccent(b.dataset.acc);$$('[data-acc]',v).forEach(x=>x.setAttribute('aria-pressed',x===b))});
   $('#pwf').onsubmit=e=>{e.preventDefault();act('/api/me',{old_password:$('#op').value,new_password:$('#np').value},T('Password cambiata')).then(()=>{$('#op').value=$('#np').value=''})};

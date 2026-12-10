@@ -39,6 +39,7 @@ import java.util.Map;
 public class PanelActivity extends Activity {
     private static final int PICK_FILES = 7;
     private static final int ASK_LOCAL = 8;
+    static final String APP_VERSION = "7";
     /** Android 17+: senza questo permesso l'app non raggiunge gli indirizzi di casa (192.168.x.x…). */
     private static final String LOCAL_NETWORK = "android.permission.ACCESS_LOCAL_NETWORK";
     private static final Map<String, Integer> HUES = new HashMap<>();
@@ -79,7 +80,7 @@ public class PanelActivity extends Activity {
         s.setDomStorageEnabled(true);
         s.setTextZoom(100);
         s.setSupportZoom(false);
-        s.setUserAgentString(s.getUserAgentString() + " AstralPanelApp/7");
+        s.setUserAgentString(s.getUserAgentString() + " AstralPanelApp/" + APP_VERSION);
         CookieManager.getInstance().setAcceptCookie(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, false);
         web.addJavascriptInterface(new Bridge(), "AstralApp");
@@ -332,7 +333,7 @@ public class PanelActivity extends Activity {
 
         @JavascriptInterface
         public String version() {
-            return "7";
+            return APP_VERSION;
         }
 
         @JavascriptInterface
@@ -401,7 +402,7 @@ public class PanelActivity extends Activity {
                 + (panelUrl != null ? "<button type='button' class='s' onclick='AstralApp.forgetPanel()'>" + t("Scollega questo pannello", "Disconnect this panel") + "</button>" : "")
                 + "<p style='font-size:14px'>" + t("Pannello in casa? Usa http://, l'indirizzo della macchina e la porta (di solito 8765), con il telefono sulla stessa rete Wi-Fi.",
                     "Panel at home? Use http://, the machine's address and the port (usually 8765), with the phone on the same Wi-Fi.") + "</p>"
-                + "<p style='font-size:14px'>" + t("Non hai ancora un pannello? Trovi le istruzioni su", "Don't have a panel yet? Instructions at") + " github.com/gigaastral/astral-panel</p></form></body></html>";
+                + "<p style='font-size:14px'>" + t("Non hai ancora un pannello? Trovi le istruzioni su", "Don't have a panel yet? Instructions at") + " github.com/gigaastral/astral-panel</p><p style='font-size:13px;opacity:.6'>" + t("App", "App") + " v" + APP_VERSION + "</p></form></body></html>";
         }
         web.loadDataWithBaseURL("about:blank", html, "text/html", "utf-8", null);
     }
