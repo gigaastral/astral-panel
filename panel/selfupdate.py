@@ -16,7 +16,7 @@ RELEASES = "https://api.github.com/repos/gigaastral/astral-panel/releases/latest
 INSTALL_URL = "https://raw.githubusercontent.com/gigaastral/astral-panel/main/install.sh"
 INSTALL = f"curl -fsSL {INSTALL_URL} | sudo bash"
 CHECK_EVERY = 3600          # controllo in sottofondo ogni ora
-CHECK_ON_OPEN = 600         # e quando un amministratore apre il pannello, se l'ultimo è più vecchio di 10 minuti
+CHECK_ON_OPEN = 300         # e quando un amministratore apre il pannello, se l'ultimo è più vecchio di 5 minuti
 _LOCK = threading.Lock()
 LATEST = {"version": None, "url": "", "apk": "", "checked": 0}
 RUN = {"state": "idle", "started": 0, "target": None}   # aggiornamento in loco: idle / running / error
@@ -42,8 +42,9 @@ def check():
     LATEST.update(version=str(d["tag_name"]).lstrip("v"), url=d.get("html_url", ""), apk=apk, checked=time.time())
 
 
-def check_soon():
-    """Chiamata all'apertura del pannello: ricontrolla in sottofondo se l'ultimo controllo è vecchio."""
+def check_soon(wait=5):
+    """Chiamata all'apertura del pannello: ricontrolla se l'ultimo controllo è vecchio.
+    Aspetta fino a `wait` secondi, così l'avviso compare già in questa apertura."""
     if time.time() - LATEST["checked"] < CHECK_ON_OPEN or not _LOCK.acquire(blocking=False):
         return
     def run():
@@ -53,7 +54,9 @@ def check_soon():
             LATEST["checked"] = time.time()   # senza rete: non riprovare a ogni richiesta
         finally:
             _LOCK.release()
-    threading.Thread(target=run, daemon=True).start()
+    t = threading.Thread(target=run, daemon=True)
+    t.start()
+    t.join(wait)
 
 
 def available():
