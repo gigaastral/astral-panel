@@ -176,3 +176,13 @@ img.block.sicon{image-rendering:pixelated;border-radius:6px;object-fit:cover}
 .note.bad{border-color:var(--bad)}
 #lcodef input{margin-top:0}
 .card h2>svg{width:20px;height:20px;vertical-align:-3px;display:inline-block}.rank svg{width:28px;height:28px;flex:none;border-radius:4px}
+
+/* v12 */
+.chip.rec{display:inline-flex;gap:4px;align-items:center}.chip.rec svg{width:14px;height:14px;opacity:.7}
+.quick.qc{display:flex;flex-wrap:wrap;gap:8px}.quick.qc .btn{flex:1 1 30%}
+.qrow{display:grid;grid-template-columns:1fr 2fr auto auto;gap:8px;align-items:center;margin-bottom:8px}.qrow input[type=text]{margin:0}.qrow .check{margin:0}
+@media(max-width:560px){.qrow{grid-template-columns:1fr auto}.qrow .qc{grid-column:1/-1;grid-row:2}}
+.chk{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-weight:800;flex:none;color:#fff}.chk.ok{background:var(--ok)}.chk.bad{background:var(--bad)}
+.sub.fix{color:var(--warn)}
+.card.banner{display:flex;gap:12px;align-items:center;text-decoration:none;color:inherit;border:2px solid var(--warn)}.card.banner svg{width:26px;height:26px}
+#invite form{display:grid;gap:10px;margin-top:12px}

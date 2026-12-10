@@ -11,6 +11,9 @@ from http.server import BaseHTTPRequestHandler
 
 import auth
 import backups
+import checkup
+import invites
+import region
 import clone
 import crash
 import events
@@ -40,7 +43,7 @@ PROPS_EDITABLE = ["motd", "max-players", "difficulty", "gamemode", "pvp", "white
 SETTINGS_KEYS = ["name", "mem", "min_mem", "java", "jvm_args", "launch", "jar", "script", "port",
                  "autostart", "restart_on_crash", "backups_keep", "auto_update", "update_mode", "auto_plugins",
                  "update_restart", "discord_webhook", "discord_events", "public", "public_address", "public_stats",
-                 "public_map", "pause_idle"]
+                 "public_map", "pause_idle", "quick", "welcome", "welcome_first"]
 STATIC = {"/": "index.html", "/index.html": "index.html", "/app.js": "app.js", "/i18n.js": "i18n.js", "/app.css": "app.css",
           "/status": "status.html", "/status.js": "status.js"}
 CSP = ("default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
@@ -129,6 +132,34 @@ class Handler(BaseHTTPRequestHandler):
                     break
                 self.wfile.write(chunk)
 
+    def stream_console(self, s, offset):
+        """Console dal vivo (Server-Sent Events): il pannello manda le righe appena arrivano."""
+        import time as _t
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Accel-Buffering", "no")
+        self.send_header("Connection", "close")
+        self.end_headers()
+        self.close_connection = True
+        end, last = _t.time() + 600, 0
+        try:
+            while _t.time() < end:
+                r = servers.console_read(s, offset)
+                if r["text"] or r.get("reset"):
+                    self.wfile.write(b"data: " + json.dumps(r).encode() + b"\n\n")
+                    self.wfile.flush()
+                    last = _t.time()
+                elif _t.time() - last > 15:
+                    self.wfile.write(b": ok\n\n")
+                    self.wfile.flush()
+                    last = _t.time()
+                offset = r["offset"]
+                _t.sleep(0.4)
+        except (BrokenPipeError, ConnectionResetError, OSError):
+            pass
+        return None
+
     def current_user(self):
         for part in self.headers.get("Cookie", "").split(";"):
             k, _, v = part.strip().partition("=")
@@ -181,6 +212,14 @@ class Handler(BaseHTTPRequestHandler):
                     return self.reply(200, {"need_code": True, "error": str(e) if b.get("code") else ""})
                 secure = "; Secure" if store.config()["behind_proxy"] else ""
                 auth.audit(b.get("user"), "", "login", self.ip())
+                return self.reply(200, {"ok": True}, headers={
+                    "Set-Cookie": f"astral={tok}; Path=/; Max-Age=2592000; HttpOnly; SameSite=Strict{secure}"})
+            if u.path == "/api/invite":
+                if method == "GET":
+                    return self.reply(200, invites.info(q.get("t", "")))
+                b = self.json_body()
+                tok = invites.accept(b.get("t", ""), b.get("user", ""), b.get("password", ""), self.ip())
+                secure = "; Secure" if store.config()["behind_proxy"] else ""
                 return self.reply(200, {"ok": True}, headers={
                     "Set-Cookie": f"astral={tok}; Path=/; Max-Age=2592000; HttpOnly; SameSite=Strict{secure}"})
             if u.path == "/api/logout":
@@ -378,6 +417,19 @@ def route(h, method, path, q, b, user):  # noqa: C901 - un solo posto per tutte 
         return {"users": auth.public_users(), "perms": auth.PERM_LABELS,
                 "servers": [{"id": s["id"], "name": s["name"]} for s in servers.all_servers()]}
 
+    if path == "/api/invites":
+        need_admin(user)
+        if method == "POST":
+            if b.get("action") == "revoke":
+                invites.revoke(str(b.get("id", "")), user)
+                return {"ok": True}
+            return {"token": invites.create(user, b.get("servers") or {}, b.get("days", 7), b.get("uses", 1), b.get("note", ""))}
+        return {"invites": invites.listing()}
+
+    if path == "/api/checkup":
+        need_admin(user)
+        return checkup.run()
+
     if path == "/api/offsite":
         need_admin(user)
         if method == "POST":
@@ -449,6 +501,83 @@ def route(h, method, path, q, b, user):  # noqa: C901 - un solo posto per tutte 
         auth.audit(user, sid, "power:" + a)
         return {"ok": True}
 
+    if sub == "/commands":
+        need(user, sid, "console")
+        return {"recent": servers.history(s)}
+
+    if sub == "/quick" and method == "POST":
+        need(user, sid, "view")
+        qs = s.get("quick") or []
+        i = int(b.get("i", -1))
+        if not 0 <= i < len(qs):
+            raise ValueError("Comando rapido non trovato")
+        if not qs[i]["all"]:
+            need(user, sid, "console")
+        servers.send(s, qs[i]["cmd"], user)
+        auth.audit(user, sid, "quick", qs[i]["cmd"])
+        return {"ok": True}
+
+    if sub == "/stream":
+        need(user, sid, "console")
+        return h.stream_console(s, int(q.get("offset", -1)))
+
+    if sub == "/regions":
+        need(user, sid, "backups")
+        return {"dims": region.dimensions(s)}
+
+    if sub == "/rollback" and method == "POST":
+        need(user, sid, "backups")
+        name, dim = str(b.get("backup", "")), str(b.get("dim", ""))
+        if dim not in region.dimensions(s):
+            raise ValueError("Dimensione non valida")
+        src = backups.path_of(sid, name)
+        co = [int(b[k]) for k in ("x1", "z1", "x2", "z2")]
+        if jobs.busy(sid, {"restore", "rollback", "backup"}):
+            raise ValueError("C'è già un'operazione sul mondo in corso")
+
+        def work(jb):
+            was = servers.st(sid)["active"] == "active"
+            if was:
+                jb.step(2, "Spengo il server (avviso i giocatori)…")
+                servers.power(s, "stop", warn=True, user=user)
+                for _ in range(240):
+                    if servers.st(sid)["active"] != "active":
+                        break
+                    import time as _t
+                    _t.sleep(1)
+                else:
+                    raise RuntimeError("Il server non si è spento in tempo")
+            done, total, safe = region.rollback(jb, s, src, dim, *co)
+            if was:
+                servers.power(s, "start", user=user)
+            jb.step(100, f"Riportati {done} chunk su {total} com'erano nel backup"
+                         + (" · server riacceso" if was else "") + f". Copia di sicurezza in {os.path.relpath(safe, s['dir'])}")
+        j = jobs.start("rollback", sid, user, work, "Rollback di una zona")
+        auth.audit(user, sid, "rollback", f"{name} {dim} {co}")
+        return {"job": j["id"]}
+
+    if sub == "/heavy":
+        need(user, sid, "console")
+        hp = os.path.join(servers.meta_dir(s), "heavy.json")
+        if method == "POST":
+            dim = str(b.get("dim", ""))
+            if dim not in region.dimensions(s):
+                raise ValueError("Dimensione non valida")
+
+            def work(jb):
+                r = region.heavy(jb, s, dim)
+                os.makedirs(servers.meta_dir(s), exist_ok=True)
+                with open(hp, "w", encoding="utf-8") as f:
+                    json.dump(r, f)
+                jb.step(100, f"Trovati {len(r['chunks'])} chunk pesanti")
+            j = jobs.start("heavy", sid, user, work, "Cerco i chunk pesanti")
+            return {"job": j["id"]}
+        try:
+            with open(hp, encoding="utf-8") as f:
+                return json.load(f)
+        except (OSError, ValueError):
+            return {"chunks": None}
+
     if sub == "/console":
         need(user, sid, "console")
         return servers.console_read(s, int(q.get("offset", -1)))
@@ -457,6 +586,8 @@ def route(h, method, path, q, b, user):  # noqa: C901 - un solo posto per tutte 
         need(user, sid, "console")
         cmd = str(b.get("command", ""))
         out = servers.capture(s, cmd, 1.2, user) if b.get("capture") else servers.send(s, cmd, user)
+        if not b.get("capture"):
+            servers.remember(s, cmd)
         auth.audit(user, sid, "command", cmd)
         return {"ok": True, "out": out or ""}
 
@@ -601,6 +732,13 @@ def route(h, method, path, q, b, user):  # noqa: C901 - un solo posto per tutte 
         new["public"], new["public_stats"], new["public_map"] = bool(new["public"]), bool(new["public_stats"]), bool(new["public_map"])
         new["public_address"] = re.sub(r"[^\w.:-]", "", str(new["public_address"] or ""))[:100]
         new["pause_idle"] = max(0, min(1440, int(new["pause_idle"] or 0)))
+        quick = []
+        for qc in (new["quick"] or [])[:16]:
+            lab, cmd = str(qc.get("label", "")).strip()[:24], str(qc.get("cmd", "")).strip().lstrip("/")[:250]
+            if lab and cmd and "\n" not in cmd:
+                quick.append({"label": lab, "cmd": cmd, "all": bool(qc.get("all"))})
+        new["quick"] = quick
+        new["welcome"], new["welcome_first"] = str(new["welcome"] or "").replace("\n", " ").strip()[:250], bool(new["welcome_first"])
         if new["port"] in servers.used_ports(exclude=sid):
             raise ValueError("Questa porta è già usata da un altro server")
         servers.validate(new)
@@ -723,7 +861,11 @@ def route(h, method, path, q, b, user):  # noqa: C901 - un solo posto per tutte 
         need_admin(user)
         if jobs.busy(sid, {"restore", "clone"}):
             raise ValueError("C'è già una copia o un ripristino in corso")
-        j = jobs.start("clone", sid, user, lambda jb: clone.clone(jb, sid, user), "Copia di prova di " + s["name"])
+        bk = str(b.get("backup") or "") or None
+        if bk:
+            backups.path_of(sid, bk)
+        j = jobs.start("clone", sid, user, lambda jb: clone.clone(jb, sid, user, bk),
+                       ("Backup in una copia: " if bk else "Copia di prova di ") + s["name"])
         auth.audit(user, sid, "server:clone")
         return {"job": j["id"]}
 

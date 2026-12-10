@@ -40,7 +40,7 @@ public class PanelActivity extends Activity {
     private static final int PICK_FILES = 7;
     private static final int ASK_LOCAL = 8;
     private static final int ASK_NOTIFY = 9;
-    static final String APP_VERSION = "11";
+    static final String APP_VERSION = "12";
     /** Android 17+: senza questo permesso l'app non raggiunge gli indirizzi di casa (192.168.x.x…). */
     private static final String LOCAL_NETWORK = "android.permission.ACCESS_LOCAL_NETWORK";
     private static final Map<String, Integer> HUES = new HashMap<>();
@@ -136,6 +136,8 @@ public class PanelActivity extends Activity {
                 if (url != null && isPanel(Uri.parse(url))) {     // per le notifiche ad app chiusa
                     String c = CookieManager.getInstance().getCookie(panelUrl);
                     if (c != null) prefs.edit().putString("cookie", c).apply();
+                    final android.content.Context ac = getApplicationContext();
+                    new Thread(() -> { try { StatusWidget.refresh(ac); } catch (Exception ignored) { } }).start();
                 }
                 if (clearOnLoad && url != null && isPanel(Uri.parse(url))) {
                     clearOnLoad = false;

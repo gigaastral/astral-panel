@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/wroot"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:padding="12dp"
+    android:background="@drawable/widget_bg">
+    <TextView
+        android:id="@+id/wtitle"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Astral Panel"
+        android:textColor="#FFFFFF"
+        android:textStyle="bold"
+        android:textSize="15sp"
+        android:maxLines="1"
+        android:ellipsize="end" />
+    <TextView
+        android:id="@+id/wbody"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:layout_marginTop="4dp"
+        android:text="…"
+        android:textColor="#FFE4E3"
+        android:textSize="13sp"
+        android:lineSpacingExtra="2dp" />
+    <TextView
+        android:id="@+id/wtime"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:textColor="#B3FFE4E3"
+        android:textSize="11sp"
+        android:maxLines="1" />
+</LinearLayout>

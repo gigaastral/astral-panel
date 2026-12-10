@@ -95,11 +95,22 @@ The installer is friendly and asks before doing anything big. It will:
 1. 🐍 install Python and Java 21 if they're missing;
 2. 👑 create your admin account;
 3. 🔎 look for Minecraft servers already on the machine and offer to import them;
-4. 🔒 optionally set up **HTTPS** with [Caddy](https://caddyserver.com) — on your own domain, or on a free `1-2-3-4.sslip.io` address if you don't have one;
-5. 🎉 print the address to open.
+4. 🌍 ask how you want to reach the panel, and walk you through it:
+   - **home only** (`http://192.168.x.x:8765`);
+   - **from anywhere with a free DuckDNS address + HTTPS** — perfect for a PC or console at home: it sets up DuckDNS (auto-updated every 5 minutes), tells you exactly which ports to forward on your router, checks for CGNAT and gets the certificate with [Caddy](https://caddyserver.com);
+   - **from anywhere with your own domain + HTTPS** (or a free `1-2-3-4.sslip.io` address on a VPS);
+   - **privately with [Tailscale](https://tailscale.com)**, no ports to open;
+5. 🌙 offer 24/7 tweaks: no sleep/suspend, optional boot without desktop, a RAM tip for Minecraft;
+6. 🎉 print the address to open (and the one for your friends in Minecraft).
+
+Changed your mind later? Run the guided setup again without reinstalling:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/gigaastral/astral-panel/main/install.sh | sudo bash -s -- --configura
+```
 
 > [!IMPORTANT]
-> Open these ports in your hosting provider's firewall: **80** and **443** (or **8765** without HTTPS), plus your Minecraft ports (**25565** and up).
+> On a VPS, open these ports in your hosting provider's firewall: **80** and **443** (or **8765** without HTTPS), plus your Minecraft ports (**25565** and up). At home, the installer tells you what to forward on your router.
 
 **Updating** is the same command again. Your servers, users, backups and settings are left untouched. Coming from **Pinky Panel** (this project's old name)? The same command turns it into Astral Panel and keeps everything: servers, users, backups and settings. Your Minecraft servers restart once, for about a minute.
 

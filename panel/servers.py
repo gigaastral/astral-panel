@@ -1,5 +1,6 @@
 """Server Minecraft: elenco, servizi systemd, console dal vivo, statistiche."""
 import errno
+import json
 import os
 import re
 import secrets
@@ -23,6 +24,7 @@ DEFAULTS = {
     "discord_events": ["online", "stopped", "crash", "backup", "update"],
     "public": False, "public_address": "", "public_stats": True, "public_map": False,
     "pause_idle": 0, "paused": False, "clone_of": "",
+    "quick": [], "welcome": "", "welcome_first": True,
 }
 UPDATE_MODES = ("off", "build", "version")
 MEM_RE = re.compile(r"^\d{1,6}[MG]$")
@@ -269,6 +271,62 @@ def console_note(s, text):
         pass
 
 
+def announce_cmd(text, target="@a", color="gold", prefix="📢 "):
+    """Un messaggio colorato in chat (tellraw), con & per i colori come nel MOTD."""
+    import json as _j
+    text = str(text).replace("\n", " ")[:250]
+    return f"tellraw {target} " + _j.dumps({"text": prefix + text.replace("&", "§"), "color": color}, ensure_ascii=False)
+
+
+def welcome(s, name):
+    """Messaggio di benvenuto a chi entra (solo la prima volta, se scelto)."""
+    msg = (s.get("welcome") or "").strip()
+    if not msg or not re.match(r"^[A-Za-z0-9_.]{1,16}$", name):
+        return
+    p = os.path.join(meta_dir(s), "seen.json")
+    try:
+        with open(p, encoding="utf-8") as f:
+            seen = set(json.load(f))
+    except (OSError, ValueError):
+        seen = set()
+    first = name.lower() not in seen
+    if first:
+        seen.add(name.lower())
+        os.makedirs(meta_dir(s), exist_ok=True)
+        with open(p, "w", encoding="utf-8") as f:
+            json.dump(sorted(seen), f)
+    if s.get("welcome_first", True) and not first:
+        return
+
+    def later():
+        try:
+            RUNNER.send(s, announce_cmd(msg.replace("{nome}", name).replace("{name}", name), name, "aqua", "👋 "))
+        except Exception:  # noqa: BLE001
+            pass
+    threading.Timer(4, later).start()
+
+
+def history(s):
+    try:
+        with open(os.path.join(meta_dir(s), "commands.json"), encoding="utf-8") as f:
+            return json.load(f)[:30]
+    except (OSError, ValueError):
+        return []
+
+
+def remember(s, cmd):
+    """Gli ultimi comandi scritti a mano in console (per tutti gli utenti del server)."""
+    cmd = cmd.strip().lstrip("/")
+    if not cmd:
+        return
+    h = [cmd] + [c for c in history(s) if c != cmd]
+    os.makedirs(meta_dir(s), exist_ok=True)
+    p = os.path.join(meta_dir(s), "commands.json")
+    with open(p + ".tmp", "w", encoding="utf-8") as f:
+        json.dump(h[:30], f)
+    os.replace(p + ".tmp", p)
+
+
 def send(s, cmd, user=None):
     cmd = cmd.strip().lstrip("/")
     if not cmd or "\n" in cmd or len(cmd) > 1000:
@@ -331,7 +389,7 @@ def summary(s):
     x = st(s["id"])
     return {"id": s["id"], "name": s["name"], "type": s["type"], "version": s["version"], "port": s["port"],
             "state": state_of(s), "ping": x["ping"], "cpu": x["cpu"], "mem": x["mem"], "mem_max": s["mem"],
-            "uptime": x["uptime"] if x["active"] == "active" else 0, "msg": x["msg"]}
+            "uptime": x["uptime"] if x["active"] == "active" else 0, "msg": x["msg"], "tps": x.get("tps")}
 
 
 def read_machine():

@@ -6,6 +6,7 @@ import time
 import events
 import notify
 import servers
+import store
 
 TPS_TYPES = {"paper", "purpur", "folia", "spigot", "pufferfish", "leaf"}
 TPS_RE = re.compile(r"TPS from last 1m, 5m, 15m: \*?([\d.]+)")
@@ -95,6 +96,26 @@ def machine_check():
     if info["disk_total"] and info["disk_used"] / info["disk_total"] > 0.92:
         alert(None, "disk", f"📦 Disco quasi pieno: {100 * info['disk_used'] // info['disk_total']}% usato. "
                             "Cancella backup vecchi.")
+
+
+def machine_summary():
+    """Per il controllo dopo un riavvio: RAM e swap in una riga."""
+    if store.DEMO:
+        return {"ok": True, "detail": "2,1 GB liberi su 7,2 GB, swap non usata"}
+    m = {}
+    try:
+        with open("/proc/meminfo") as f:
+            for line in f:
+                k, v = line.split(":")
+                m[k] = int(v.split()[0]) * 1024
+    except (OSError, ValueError):
+        return None
+    free, tot = m.get("MemAvailable", 0), m.get("MemTotal", 1)
+    swap = m.get("SwapTotal", 0) - m.get("SwapFree", 0)
+    ok = free / tot > 0.08 and swap < 300 * 1048576
+    return {"ok": ok, "detail": f"{free / 1024 ** 3:.1f} GB liberi su {tot / 1024 ** 3:.1f} GB"
+                                + (f", swap usata {swap // 1048576} MB" if swap > 50 * 1048576 else ", swap non usata"),
+            "fix": "" if ok else "Abbassa la memoria massima dei server (Impostazioni → Memoria)."}
 
 
 def tick():

@@ -4,7 +4,7 @@ import os
 import sys
 import threading
 
-VERSION = "11"
+VERSION = "12"
 DEMO = "--demo" in sys.argv
 CODE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WEB = os.path.join(CODE, "web")
@@ -40,7 +40,7 @@ def save(name, obj):
 
 CONFIG_DEFAULTS = {
     "title": "Astral Panel", "bind": "127.0.0.1", "port": 8765, "behind_proxy": False, "secret": "",
-    "servers_root": "", "service_user": "astral",
+    "servers_root": "", "service_user": "astral", "public_domain": "",
 }
 
 

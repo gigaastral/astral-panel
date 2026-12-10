@@ -18,6 +18,203 @@ die(){ printf "\033[31m✗ %s${N}\n" "$*" >&2; exit 1; }
 ask(){ local a; read -r -p "$(printf "${P}?${N} %s [%s]: " "$1" "$2")" a </dev/tty; echo "${a:-$2}"; }
 ok(){ case "$(ask "$1" "${2:-S}")" in [sSyY]*) return 0;; *) return 1;; esac; }
 
+CONFIGURA=0
+for arg in "$@"; do case "$arg" in --configura|--setup) CONFIGURA=1;; esac; done
+
+# ---------- accesso da fuori, DuckDNS, HTTPS, Tailscale (usati dall'installazione e da --configura) ----------
+lan_ip(){ ip -4 route get 1.1.1.1 2>/dev/null | awk '{for(i=1;i<NF;i++) if($i=="src"){print $(i+1); exit}}'; }
+public_ip(){ curl -fsS --max-time 8 https://api.ipify.org 2>/dev/null || curl -fsS --max-time 8 https://ifconfig.me/ip 2>/dev/null || true; }
+is_private(){ case "$1" in 10.*|192.168.*|172.1[6-9].*|172.2[0-9].*|172.3[01].*|100.6[4-9].*|100.[7-9][0-9].*|100.1[01][0-9].*|100.12[0-7].*|"") return 0;; esac; return 1; }
+pkg(){ if command -v pacman >/dev/null; then pacman -S --needed --noconfirm "$@" >/dev/null 2>&1 || pacman -Syu --needed --noconfirm "$@" >/dev/null
+       else apt-get update -qq; apt-get install -y -qq "$@" >/dev/null; fi; }
+line(){ printf "  %s\n" "$@"; }
+
+install_caddy(){ # $1 = dominio
+  say "Installo Caddy (certificato HTTPS automatico e gratuito)…"
+  if command -v pacman >/dev/null; then pkg caddy
+  elif ! { apt-get update -qq; apt-get install -y -qq caddy >/dev/null 2>&1; }; then
+    apt-get install -y -qq debian-keyring debian-archive-keyring apt-transport-https gnupg >/dev/null
+    curl -1sLf https://dl.cloudsmith.io/public/caddy/stable/gpg.key | gpg --dearmor --yes -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
+    curl -1sLf https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt > /etc/apt/sources.list.d/caddy-stable.list
+    apt-get update -qq; apt-get install -y -qq caddy >/dev/null
+  fi
+  [ -f /etc/caddy/Caddyfile ] && cp /etc/caddy/Caddyfile /etc/caddy/Caddyfile.bak-astral
+  mkdir -p /etc/caddy
+  printf '%s {\n\treverse_proxy 127.0.0.1:%s\n}\n' "$1" "$PORT" > /etc/caddy/Caddyfile
+  systemctl enable caddy >/dev/null 2>&1; systemctl restart caddy
+  $ASTRAL config bind=127.0.0.1 port=$PORT behind_proxy=true public_domain="$1" >/dev/null
+  HTTPS=1; HOST="$1"
+}
+
+wait_https(){ # $1 = dominio: aspetta che Caddy ottenga il certificato
+  say "Chiedo il certificato HTTPS per $1 (fino a 2 minuti)…"
+  for _ in $(seq 1 30); do
+    if curl -fsS -o /dev/null --max-time 5 "https://$1/"; then say "HTTPS funziona: https://$1"; return 0; fi
+    sleep 4
+  done
+  warn "Il certificato non è arrivato. Di solito è perché le porte 80 e 443 non arrivano a questa macchina."
+  line "Controlla la regola sul router e guarda:  journalctl -u caddy -n 30 --no-pager" \
+       "Quando hai sistemato, Caddy riprova da solo (o:  sudo systemctl restart caddy)."
+  return 1
+}
+
+setup_duckdns(){
+  if [ -f /etc/duckdns.conf ] && . /etc/duckdns.conf 2>/dev/null && [ -n "${DOMAIN:-}" ] \
+     && ok "DuckDNS è già configurato ($DOMAIN.duckdns.org). Lo tengo?"; then
+    DUCK="$DOMAIN.duckdns.org"; return 0
+  fi
+  echo
+  say "DuckDNS: un indirizzo gratuito (nome.duckdns.org) che segue l'IP di casa anche quando cambia"
+  line "1. Apri https://www.duckdns.org e accedi (con Google, GitHub…)" \
+       "2. Scrivi un nome nel campo «sub domain» e premi «add domain»" \
+       "3. In alto trovi il tuo «token»: copialo. È una password: non condividerlo."
+  echo
+  local sub tok r tries=0
+  while :; do
+    tries=$((tries+1)); [ $tries -gt 4 ] && { warn "Salto DuckDNS: lo puoi rifare con --configura"; return 1; }
+    sub=$(ask "Il nome che hai scelto (senza .duckdns.org)" "")
+    sub=$(printf '%s' "${sub%.duckdns.org}" | tr 'A-Z' 'a-z' | tr -d '[:space:]')
+    [[ "$sub" =~ ^[a-z0-9-]{1,63}$ ]] || { warn "Nome non valido"; continue; }
+    read -r -s -p "$(printf "${P}?${N} Incolla il token (mentre incolli non si vede niente): ")" tok </dev/tty; echo
+    tok=$(printf '%s' "$tok" | tr -d '[:space:]')
+    [[ "$tok" =~ ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$ ]] \
+      || { warn "Non sembra un token DuckDNS (tipo xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx): ricopialo dal sito"; continue; }
+    r=$(printf 'url = "https://www.duckdns.org/update?domains=%s&token=%s&ip="\n' "$sub" "$tok" | curl -fsS --max-time 15 -K - 2>/dev/null || true)
+    [ "$r" = OK ] && break
+    warn "DuckDNS ha risposto «${r:-niente}»: il nome non è tuo o il token è sbagliato. Riprova."
+  done
+  install -m 600 /dev/null /etc/duckdns.conf
+  printf 'DOMAIN=%s\nTOKEN=%s\n' "$sub" "$tok" > /etc/duckdns.conf
+  cat > /usr/local/bin/duckdns-update <<'SH'
+#!/usr/bin/env bash
+. /etc/duckdns.conf
+r=$(printf 'url = "https://www.duckdns.org/update?domains=%s&token=%s&ip="\n' "$DOMAIN" "$TOKEN" | curl -fsS --max-time 20 -K -)
+echo "DuckDNS: $r"; [ "$r" = OK ]
+SH
+  chmod 755 /usr/local/bin/duckdns-update
+  cat > /etc/systemd/system/duckdns.service <<'U'
+[Unit]
+Description=Aggiorna l'indirizzo DuckDNS
+After=network-online.target
+Wants=network-online.target
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/duckdns-update
+U
+  cat > /etc/systemd/system/duckdns.timer <<'U'
+[Unit]
+Description=Aggiorna DuckDNS ogni 5 minuti
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=5min
+[Install]
+WantedBy=timers.target
+U
+  systemctl daemon-reload; systemctl enable --now duckdns.timer >/dev/null 2>&1
+  DUCK="$sub.duckdns.org"
+  $ASTRAL config public_domain="$DUCK" >/dev/null
+  say "DuckDNS pronto: $DUCK (si aggiorna da solo ogni 5 minuti)"
+}
+
+ports_help(){ # porte da aprire sul router verso questa macchina
+  local lan pub; lan=$(lan_ip); pub=$(public_ip)
+  echo
+  say "Ora apri le porte sul router (una volta sola)"
+  line "Apri la pagina del router (di solito http://$(ip -4 route | awk '/^default/{print $3; exit}')) e cerca" \
+       "«Port forwarding», «Mapping porte», «Virtual server» o «NAT». Aggiungi, verso $lan:"
+  for p in "$@"; do line "   • porta $p TCP → $lan, porta $p"; done
+  line "Consigli:" \
+       " - Prenota l'IP $lan per questa macchina (DHCP statico / prenotazione), così non cambia." \
+       " - Se il router avvisa che la 443 è usata dalla «gestione remota», conferma pure:" \
+       "   smetti solo di gestire il router da fuori casa." \
+       " - Non usare la «DMZ»: esporrebbe tutta la macchina."
+  if is_private "$pub" || [ -z "$pub" ]; then
+    warn "Il tuo IP pubblico (${pub:-sconosciuto}) non sembra raggiungibile da Internet."
+  fi
+  line "Per sapere se il tuo operatore usa il CGNAT: l'«IP WAN» nella pagina del router deve essere ${pub:-il tuo IP pubblico}." \
+       "Se è diverso (es. 100.x o 10.x) le porte non si possono aprire: usa Tailscale per il pannello" \
+       "e playit.gg per Minecraft."
+  read -r -p "$(printf "${P}?${N} Premi Invio quando hai salvato le regole… ")" _ </dev/tty || true
+}
+
+setup_tailscale(){
+  say "Installo Tailscale (rete privata: niente porte da aprire)…"
+  if command -v pacman >/dev/null; then pkg tailscale; else curl -fsSL https://tailscale.com/install.sh | sh >/dev/null; fi
+  systemctl enable --now tailscaled >/dev/null 2>&1
+  line "Ora si apre un link: aprilo e accedi con Google, GitHub o Microsoft."
+  tailscale up || { warn "Tailscale non è partito: riprova con  sudo tailscale up"; return 1; }
+  TSIP=$(tailscale ip -4 2>/dev/null | head -n1)
+  $ASTRAL config bind=0.0.0.0 port=$PORT behind_proxy=false >/dev/null
+  HTTPS=0
+  say "Fatto. Sul telefono installa l'app Tailscale, entra con lo stesso account e apri http://$TSIP:$PORT"
+}
+
+setup_access(){
+  local lan pub def c dom
+  lan=$(lan_ip); pub=$(public_ip); HTTPS=0; DUCK=""
+  if [ -f /etc/caddy/Caddyfile ] && grep -q "reverse_proxy 127.0.0.1:$PORT" /etc/caddy/Caddyfile && [ $CONFIGURA = 0 ]; then
+    HTTPS=1; HOST=$(head -n1 /etc/caddy/Caddyfile | awk '{print $1}'); say "HTTPS già attivo su $HOST"
+    $ASTRAL config bind=127.0.0.1 port=$PORT behind_proxy=true >/dev/null; return 0
+  fi
+  is_private "$lan" && def=1 || def=3
+  echo
+  say "Come vuoi raggiungere il pannello?"
+  line "1) Solo da casa: http://$lan:$PORT  (il più semplice)" \
+       "2) Da ovunque con un indirizzo gratuito DuckDNS + HTTPS  (PC o console a casa, come una PS4)" \
+       "3) Da ovunque con un tuo dominio + HTTPS  (VPS o dominio che hai già)" \
+       "4) Da ovunque in privato con Tailscale  (niente porte da aprire, serve l'app Tailscale su ogni dispositivo)"
+  c=$(ask "Scegli 1, 2, 3 o 4" "$def")
+  case "$c" in
+    2)
+      setup_duckdns || { c=1; }
+      if [ "$c" = 2 ]; then
+        ports_help 80 443 25565
+        if ss -ltnp '( sport = :80 or sport = :443 )' 2>/dev/null | grep -v caddy | grep -q LISTEN; then
+          warn "Le porte 80/443 sono usate da un altro programma: salto HTTPS"; c=1
+        else install_caddy "$DUCK"; wait_https "$DUCK" || true; fi
+      fi;;
+    3)
+      if is_private "$pub"; then dom=$(ask "Il tuo dominio (deve puntare all'IP pubblico ${pub:-di casa})" "")
+      else dom=$(ask "Il tuo dominio, oppure Invio per un indirizzo gratuito" "${pub//./-}.sslip.io"); fi
+      if [ -z "$dom" ]; then c=1
+      else
+        is_private "$lan" && ports_help 80 443 25565
+        install_caddy "$dom"; wait_https "$dom" || true
+      fi;;
+    4) setup_tailscale || c=1;;
+  esac
+  if [ "$c" = 1 ] || [ "$c" = 4 ]; then
+    [ "$c" = 1 ] && $ASTRAL config bind=0.0.0.0 port=$PORT behind_proxy=false >/dev/null
+    if is_private "$lan" && ok "Vuoi un indirizzo fisso (DuckDNS) per far entrare gli amici in Minecraft da fuori casa?" N; then
+      setup_duckdns && ports_help 25565
+    fi
+  fi
+  if command -v ufw >/dev/null && ufw status | grep -q "Status: active"; then
+    if [ $HTTPS = 1 ]; then ufw allow 80/tcp >/dev/null; ufw allow 443/tcp >/dev/null; ufw delete allow $PORT/tcp >/dev/null 2>&1 || true
+    else ufw allow $PORT/tcp >/dev/null; fi
+    ufw allow 25565:25600/tcp >/dev/null
+    say "Firewall ufw aggiornato"
+  fi
+}
+
+setup_247(){
+  echo
+  say "Ritocchi per una macchina sempre accesa"
+  if ! systemctl is-enabled sleep.target 2>/dev/null | grep -q masked \
+     && ok "Impedisco a Linux di andare in sospensione? (consigliato: un server non deve addormentarsi)"; then
+    systemctl mask sleep.target suspend.target hibernate.target hybrid-sleep.target >/dev/null 2>&1 && say "Sospensione disattivata"
+  fi
+  if [ "$(systemctl get-default 2>/dev/null)" = graphical.target ] \
+     && ok "Avvio senza desktop? Libera RAM per Minecraft. Il desktop resta installato (per riaverlo: sudo systemctl set-default graphical.target)" N; then
+    systemctl set-default multi-user.target >/dev/null && say "Dal prossimo riavvio parte senza desktop"
+  fi
+  local tot; tot=$(awk '/MemTotal/{print int($2/1048576+0.5)}' /proc/meminfo 2>/dev/null || echo 0)
+  if [ "${tot:-0}" -gt 2 ]; then
+    line "Consiglio: con ${tot} GB di RAM dai a Minecraft al massimo $((tot > 4 ? tot - 2 : 2)) GB (Impostazioni del server → Memoria):" \
+         "se ne dai troppa, Linux usa la swap e il server si blocca a scatti."
+  fi
+}
+
 [ "$(id -u)" = 0 ] || die "Va eseguito come root:  sudo bash install.sh"
 command -v systemctl >/dev/null || die "Serve un sistema con systemd (Debian, Ubuntu, Arch…)"
 printf "\n${P}${B}  Astral Panel ✦${N}\n\n"
@@ -180,52 +377,13 @@ PY
     done
   fi
 
-  # ---------- 6. HTTPS ----------
-  IP=$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for(i=1;i<NF;i++) if($i=="src"){print $(i+1); exit}}')
-  HTTPS=0
-  # IP di rete locale (casa, LAN, CGNAT): Let's Encrypt non lo raggiunge, sslip.io non può funzionare
-  LAN=0
-  case "$IP" in 10.*|192.168.*|172.1[6-9].*|172.2[0-9].*|172.3[01].*|100.6[4-9].*|100.[7-9][0-9].*|100.1[01][0-9].*|100.12[0-7].*|"") LAN=1;; esac
-  if [ -f /etc/caddy/Caddyfile ] && grep -q "reverse_proxy 127.0.0.1:$PORT" /etc/caddy/Caddyfile; then
-    HTTPS=1; HOST=$(head -n1 /etc/caddy/Caddyfile | awk '{print $1}')
-    say "HTTPS già attivo su $HOST"
-  elif { [ $LAN = 1 ] && warn "Questa macchina ha un indirizzo di rete locale ($IP): l'HTTPS funziona solo con un tuo dominio raggiungibile da Internet (porte 80 e 443 aperte sul router)." && ok "Attivo comunque HTTPS?" N; } ||
-       { [ $LAN = 0 ] && ok "Attivo HTTPS (consigliato: protegge le password e permette di installare l'app)?"; }; then
-    if [ $LAN = 1 ]; then DOM=$(ask "Il tuo dominio (Invio per lasciar perdere)" "")
-    else DOM=$(ask "Hai un dominio che punta a questa macchina? Scrivilo, oppure Invio per un indirizzo gratuito" "${IP//./-}.sslip.io"); fi
-    if [ -z "$DOM" ]; then
-      warn "Niente HTTPS: il pannello sarà su http://$IP:$PORT"
-    elif ss -ltnp '( sport = :80 or sport = :443 )' 2>/dev/null | grep -v caddy | grep -q LISTEN; then
-      warn "Le porte 80/443 sono usate da un altro programma: salto HTTPS"
-    else
-      say "Installo Caddy (certificato HTTPS automatico)…"
-      if command -v pacman >/dev/null; then
-        pac caddy
-      else
-        apt-get update -qq
-        if ! apt-get install -y -qq caddy >/dev/null 2>&1; then
-          apt-get install -y -qq debian-keyring debian-archive-keyring apt-transport-https gnupg >/dev/null
-          curl -1sLf https://dl.cloudsmith.io/public/caddy/stable/gpg.key | gpg --dearmor --yes -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
-          curl -1sLf https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt > /etc/apt/sources.list.d/caddy-stable.list
-          apt-get update -qq; apt-get install -y -qq caddy >/dev/null
-        fi
-      fi
-      [ -f /etc/caddy/Caddyfile ] && cp /etc/caddy/Caddyfile /etc/caddy/Caddyfile.bak-astral
-      printf '%s {\n\treverse_proxy 127.0.0.1:%s\n}\n' "$DOM" "$PORT" > /etc/caddy/Caddyfile
-      systemctl enable caddy >/dev/null 2>&1; systemctl restart caddy
-      HTTPS=1; HOST="$DOM"
-    fi
-  fi
-  if [ $HTTPS = 1 ]; then
-    $ASTRAL config bind=127.0.0.1 port=$PORT behind_proxy=true >/dev/null
-  else
-    $ASTRAL config bind=0.0.0.0 port=$PORT behind_proxy=false >/dev/null
-  fi
-  if command -v ufw >/dev/null && ufw status | grep -q "Status: active"; then
-    if [ $HTTPS = 1 ]; then ufw allow 80/tcp >/dev/null; ufw allow 443/tcp >/dev/null; else ufw allow $PORT/tcp >/dev/null; fi
-    ufw allow 25565:25600/tcp >/dev/null
-    say "Firewall ufw aggiornato"
-  fi
+  # ---------- 6. come si raggiunge il pannello ----------
+  setup_access
+  setup_247
+fi
+if [ $UPDATE = 1 ] && [ $CONFIGURA = 1 ]; then
+  setup_access
+  setup_247
 fi
 
 # ---------- 7. servizio del pannello ----------
@@ -271,7 +429,11 @@ CFG=$(python3 -c "import json;c=json.load(open('$DATA/config.json'));print(c.get
 if [ "$CFG" = "True" ] && [ -f /etc/caddy/Caddyfile ]; then URL="https://$(head -n1 /etc/caddy/Caddyfile | awk '{print $1}')"
 else URL="http://$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for(i=1;i<NF;i++) if($i=="src"){print $(i+1); exit}}'):$PORT"; fi
 printf "\n${P}${B}  Fatto! ✦${N}\n\n  Apri:  ${B}%s${N}\n\n" "$URL"
-echo "  Se non si apre, controlla il firewall del tuo hosting: servono le porte TCP 80 e 443"
-echo "  (o $PORT senza HTTPS) e, per i giocatori, 25565 e le altre porte dei tuoi server."
+[ -n "${DUCK:-}" ] && echo "  Indirizzo per gli amici in Minecraft:  $DUCK"
+[ -n "${TSIP:-}" ] && echo "  Da fuori casa con Tailscale:  http://$TSIP:$PORT"
+echo "  Se non si apre: controlla le porte aperte sul router o sul firewall (80 e 443 con HTTPS, $PORT senza)"
+echo "  e, per i giocatori, 25565 e le altre porte dei tuoi server."
+echo "  Per cambiare come si raggiunge il pannello (DuckDNS, HTTPS, Tailscale):"
+echo "    curl -fsSL https://raw.githubusercontent.com/$REPO/main/install.sh | sudo bash -s -- --configura"
 echo "  Log del pannello:  journalctl -u astral-panel -f"
 echo

@@ -9,7 +9,7 @@ import jobs
 import servers
 import store
 
-ACTIONS = {"restart": "Riavvia", "backup": "Backup", "command": "Comando", "start": "Accendi", "stop": "Spegni"}
+ACTIONS = {"restart": "Riavvia", "backup": "Backup", "command": "Comando", "announce": "Annuncio in chat", "start": "Accendi", "stop": "Spegni"}
 TIME_RE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 
 
@@ -23,8 +23,8 @@ def clean(task):
          "lang": "en" if task.get("lang") == "en" else "it"}
     if t["action"] not in ACTIONS:
         raise ValueError("Azione sconosciuta")
-    if t["action"] == "command" and not t["command"]:
-        raise ValueError("Scrivi il comando da eseguire")
+    if t["action"] in ("command", "announce") and not t["command"]:
+        raise ValueError("Scrivi il comando da eseguire" if t["action"] == "command" else "Scrivi il messaggio da mandare")
     if t["every"] not in ("day", "hours"):
         raise ValueError("Frequenza non valida")
     if t["every"] == "day" and (not TIME_RE.match(t["time"]) or not t["days"]):
@@ -45,12 +45,17 @@ def due(t, now):
 
 def run(s, t):
     sid, who = s["id"], "pianificazione"
-    if s.get("paused") and t["action"] in ("restart", "stop", "command"):
+    if s.get("paused") and t["action"] in ("restart", "stop", "command", "announce"):
         return                              # in pausa: non serve svegliarlo per un riavvio
     auth.audit(who, sid, "task:" + t["action"], t.get("command", ""))
     if t["action"] == "backup":
         if not jobs.busy(sid, {"backup", "restore"}):
             jobs.start("backup", sid, who, lambda j: backups.create(j, sid, "auto"), "Backup automatico")
+    elif t["action"] == "announce":
+        try:
+            servers.send(s, servers.announce_cmd(t["command"]), who)
+        except Exception:  # noqa: BLE001
+            pass
     elif t["action"] == "command":
         try:
             servers.send(s, t["command"], who)

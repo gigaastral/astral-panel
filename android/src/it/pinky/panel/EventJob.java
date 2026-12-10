@@ -35,6 +35,7 @@ public class EventJob extends JobService {
     static void schedule(Context c, boolean on) {
         JobScheduler js = (JobScheduler) c.getSystemService(Context.JOB_SCHEDULER_SERVICE);
         if (js == null) return;
+        if (!on && StatusWidget.any(c)) on = true;          // il widget usa lo stesso controllo periodico
         if (!on) { js.cancel(JOB_ID); return; }
         JobInfo job = new JobInfo.Builder(JOB_ID, new ComponentName(c, EventJob.class))
                 .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
@@ -48,6 +49,7 @@ public class EventJob extends JobService {
     public boolean onStartJob(JobParameters params) {
         new Thread(() -> {
             try { check(getApplicationContext()); } catch (Exception ignored) { }
+            try { StatusWidget.refresh(getApplicationContext()); } catch (Exception ignored) { }
             jobFinished(params, false);
         }).start();
         return true;

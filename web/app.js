@@ -49,7 +49,7 @@ const store={get(k,d){try{return JSON.parse(localStorage.getItem('astral.'+k))??
 
 const A={me:null,timers:[],srv:null,sid:null,ov:null,dirty:false};
 function every(fn,ms){fn();A.timers.push(setInterval(()=>{if(!document.hidden)fn()},ms))}
-function clearTimers(){A.timers.forEach(clearInterval);A.timers=[]}
+function clearTimers(){A.timers.forEach(clearInterval);A.timers=[];(A.streams||[]).forEach(x=>x.close());A.streams=[]}
 
 function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('show');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('show'),2800)}
 async function api(path,body){
@@ -237,7 +237,8 @@ function home(v){
     const list=o.servers.map(s=>{const on=s.state==='online';return `<div class="card srv ${on?'on':s.state==='offline'||s.state==='crashed'?'off':''}" data-go="#/s/${enc(s.id)}" role="link" tabindex="0">
       ${block()}<div><h3>${esc(s.name)}</h3>${pill(s.state)}<div class="stats"><span><b>${s.ping?s.ping.players+'/'+s.ping.max:'–'}</b> ${T('giocatori')}</span><span>CPU <b>${s.cpu.toFixed(0)}%</b></span><span>RAM <b>${fmtB(s.mem)}</b></span><span>${T('porta')} <b>${s.port}</b></span></div></div>
       </div>`}).join('');
-    v.innerHTML=updateBanner()+jobsCard(o.jobs)+(list||`<div class="card empty">${A.me.admin?T('Ancora nessun server: creane uno!'):T('Non hai ancora accesso a nessun server. Chiedi a un amministratore.')}</div>`)
+    const rb=A.me.admin&&m&&m.uptime&&m.uptime<3600?`<a class="card banner" href="#/admin/check">${I.restart}<span class="grow"><b>${T('La macchina si è riavviata {0} fa',fmtUp(m.uptime))}</b><span class="sub">${T('Tocca per controllare che sia ripartito tutto')}</span></span></a>`:'';
+    v.innerHTML=rb+updateBanner()+jobsCard(o.jobs)+(list||`<div class="card empty">${A.me.admin?T('Ancora nessun server: creane uno!'):T('Non hai ancora accesso a nessun server. Chiedi a un amministratore.')}</div>`)
       +(A.me.admin?`<a class="btn pri wide" href="#/new" style="margin-bottom:14px">${I.plus}${T('Nuovo server')}</a>`:'')
       +(m?`<div class="split"><div class="card"><h2>${T('La macchina')}</h2>${meter('CPU',m.cpu,`${m.cpu.toFixed(0)}% · ${m.cores} core`)}${meter(T('Memoria'),100*m.mem_used/(m.mem_total||1),m.mem_total?T('{0} di {1}',fmtB(m.mem_used),fmtB(m.mem_total)):T('n/d'))}${meter(T('Disco'),100*m.disk_used/(m.disk_total||1),T('{0} di {1}',fmtB(m.disk_used),fmtB(m.disk_total)))}${m.uptime?`<div class="meta">${T('Accesa da {0}',fmtUp(m.uptime))}</div>`:''}</div>${chartCard(['CPU'])}</div>`:'');
     const ub=$('#updb');ub&&(ub.onclick=showUpdate);
@@ -255,14 +256,19 @@ const can=p=>A.srv&&A.srv.perms.includes(p);
 async function server(v,sid,tab){
   const s=await loadSrv(sid);
   head(s.name,tab==='overview'||TABS.some(t=>t[0]===tab)||['chat','stats'].includes(tab)?'#/':`#/s/${enc(sid)}/more`);
-  const navTab=['backups','tasks','settings','updates','plugins','crash','map'].includes(tab)?'more':['chat','stats'].includes(tab)?'players':tab;
+  const navTab=['backups','tasks','settings','updates','plugins','crash','map','heavy'].includes(tab)?'more':['chat','stats'].includes(tab)?'players':tab;
   setNav(TABS.filter(t=>!t[3]||can(t[3])).map(t=>({href:`#/s/${enc(sid)}/${t[0]}`,label:T(t[1]),icon:t[2],on:t[0]===navTab})));
-  ({overview,console:consoleView,players,files:filesView,more,backups:backupsView,tasks:tasksView,settings:settingsView,updates:updatesView,plugins:pluginsView,crash:crashView,chat:chatView,stats:statsView,map:mapView}[tab]||overview)(v,sid);
+  ({overview,console:consoleView,players,files:filesView,more,backups:backupsView,tasks:tasksView,settings:settingsView,updates:updatesView,plugins:pluginsView,crash:crashView,heavy:heavyView,chat:chatView,stats:statsView,map:mapView}[tab]||overview)(v,sid);
 }
 
+function quickCard(sid){const q=(A.srv.settings.quick||[]).map((c,i)=>[c,i]).filter(([c])=>c.all||can('console'));
+  return q.length?`<div class="card"><h2>${T('Comandi rapidi')}</h2><div class="quick qc">${q.map(([c,i])=>`<button class="btn" data-qi="${i}" title="${esc(c.cmd)}">${esc(c.label)}</button>`).join('')}</div></div>`:''}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-qi]');if(!b||!A.srv)return;
+  act(`/api/servers/${enc(A.srv.id)}/quick`,{i:+b.dataset.qi},T('Fatto: {0}',b.textContent))});
 function overview(v,sid){
   const pc=can('power'),cc=can('console');
   v.innerHTML=`<div id="jobs"></div><div class="card" id="hero"><div class="hero">${A.srv.icon?`<img class="block sicon" alt="" src="/api/servers/${enc(sid)}/icon?v=${Date.now()}">`:block()}<div><span id="pill"></span><div class="big" id="pcount">–</div><div class="meta" id="pmeta"></div></div></div><div class="motd" id="motd" hidden></div><div class="msg" id="amsg" hidden></div></div><div id="alerts"></div>
+  ${quickCard(sid)}
   ${pc?`<div class="row3 big-btns"><button class="btn pri" id="b-start">${I.play}${T('Avvia')}</button><button class="btn" id="b-restart">${I.restart}${T('Riavvia')}</button><button class="btn bad" id="b-stop">${I.stop}${T('Ferma')}</button></div><div style="text-align:center;margin-top:10px" id="killrow" hidden><button class="btn sm" id="b-kill">${T("Forza l'arresto")}</button></div>`:''}
   ${cc?`<div class="quick"><button class="btn q" data-cmd="save-all">${I.save}${T('Salva')}</button><button class="btn q" data-cmd="time set day">${I.sun}${T('Giorno')}</button><button class="btn q" data-cmd="weather clear">${I.cloud}${T('Sereno')}</button><button class="btn" id="b-say">${I.chat}${T('Messaggio')}</button></div>`:''}
   <div style="height:14px"></div><div class="split"><div class="card"><h2>${T('Risorse')}</h2><div id="meters"></div></div>${chartCard(['Giocatori','CPU','RAM',...(A.srv.health.supported?['TPS','MSPT']:[])])}</div>`;
@@ -277,7 +283,7 @@ function overview(v,sid){
     $('#motd').hidden=!(p&&p.motd);$('#motd').textContent=p?p.motd:'';
     $('#amsg').hidden=!s.msg;$('#amsg').textContent=s.msg?T(s.msg):'';
     if(pc){$('#b-start').disabled=!['offline','crashed','paused'].includes(st);$('#b-stop').disabled=st!=='online';$('#b-restart').disabled=st!=='online';$('#killrow').hidden=!['stopping','starting'].includes(st)}
-    $$('.quick .btn',v).forEach(b=>b.disabled=st!=='online');
+    $$('.quick .btn,[data-qi]',v).forEach(b=>b.disabled=st!=='online');
     $('#meters').innerHTML=meter('CPU',s.cpu,T('{0}% della macchina',s.cpu.toFixed(0)))+meter(T('Memoria'),100*s.mem/memB(s.settings.mem),T('{0} di {1}',fmtB(s.mem),s.settings.mem))
       +healthHtml(s)+`<div class="meta">${s.uptime?T('Acceso da {0} · ',fmtUp(s.uptime)):''}${esc(typeName(s.type))} ${esc(s.version)} · ${T('porta {0}',s.port)}</div>`;
     $('#jobs').innerHTML=jobsCard(s.jobs);
@@ -319,19 +325,32 @@ function consoleView(v,sid){
     const show=lines.filter(l=>(!chat||CHAT.test(l))&&(!q||l.toLowerCase().includes(q)));
     if(append&&!chat&&!q)term.insertAdjacentHTML('beforeend',append.map(lineHtml).join(''));else term.innerHTML=show.slice(-1500).map(lineHtml).join('')||`<div class="ts">${T('Nessuna riga ancora.')}</div>`;
     if(atEnd||append===null)term.scrollTop=term.scrollHeight};
-  const poll=async()=>{if(busy)return;busy=true;try{const r=await api(`/api/servers/${enc(sid)}/console?offset=${off}`);
+  const take=r=>{if(!r.reset&&off>=0&&r.offset<=off)return;   // già ricevuto (dal vivo e richiesta normale insieme)
     const neu=r.text?r.text.replace(/\n$/,'').split('\n'):[];
-    if(r.reset){lines=neu;off=r.offset;paint(null)}else if(neu.length){lines=lines.concat(neu);if(lines.length>3000){lines=lines.slice(-2000);paint(null)}else paint(neu);off=r.offset}else off=r.offset}catch{}busy=false};
-  every(poll,1000);
+    if(r.reset){lines=neu;off=r.offset;paint(null)}else if(neu.length){lines=lines.concat(neu);if(lines.length>3000){lines=lines.slice(-2000);paint(null)}else paint(neu);off=r.offset}else off=r.offset};
+  const poll=async()=>{if(busy)return;busy=true;try{take(await api(`/api/servers/${enc(sid)}/console?offset=${off}`))}catch{}busy=false};
+  // dal vivo: il pannello manda le righe appena arrivano (Server-Sent Events); se non va, si chiede ogni secondo
+  const live=()=>{if(!window.EventSource){every(poll,1000);return}
+    const es=new EventSource(`/api/servers/${enc(sid)}/stream?offset=${off}`);A.streams=A.streams||[];A.streams.push(es);let ok=false;
+    es.onmessage=e=>{ok=true;try{take(JSON.parse(e.data))}catch{}};
+    es.onerror=()=>{es.close();A.streams=A.streams.filter(x=>x!==es);if(!$('#term'))return;
+      if(ok)setTimeout(()=>{if($('#term'))poll().then(live)},1500);else every(poll,1000)}};
+  poll().then(live);
   every(()=>loadSrv(sid).then(s=>$('#offnote').hidden=['online','starting'].includes(s.state)).catch(()=>{}),5000);
   $('#cchat').onclick=()=>{chat=!chat;$('#cchat').setAttribute('aria-pressed',chat);paint(null)};
   $('#cfind').oninput=e=>{q=e.target.value.toLowerCase();paint(null)};
   const CH=['list','save-all','time set day','weather clear','difficulty normal','whitelist on','gamerule keepInventory true','tps'];
-  $('#cchips').innerHTML=CH.map(c=>`<button class="chip" type="button">${esc(c)}</button>`).join('');
-  $('#cchips').onclick=e=>{const b=e.target.closest('.chip');if(b){$('#cin').value=b.textContent;$('#cin').focus()}};
+  let recent=[];
+  const chips=()=>{$('#cchips').innerHTML=recent.slice(0,8).map(c=>`<button class="chip rec" type="button" title="${T('Usato di recente')}">${I.clock}${esc(c)}</button>`).join('')
+      +CH.filter(c=>!recent.slice(0,8).includes(c)).map(c=>`<button class="chip" type="button">${esc(c)}</button>`).join('');
+    $('#cdl').innerHTML=[...new Set([...recent,...CH])].map(c=>`<option value="${esc(c)}">`).join('')};
+  $('#cin').setAttribute('list','cdl');$('#cform').insertAdjacentHTML('beforeend','<datalist id="cdl"></datalist>');
+  chips();api(`/api/servers/${enc(sid)}/commands`).then(r=>{recent=r.recent||[];chips()}).catch(()=>{});
+  $('#cchips').onclick=e=>{const b=e.target.closest('.chip');if(b){$('#cin').value=b.textContent.trim();$('#cin').focus()}};
   let hist=store.get('chist',[]),hi=-1;
   $('#cform').onsubmit=e=>{e.preventDefault();const c=$('#cin').value.trim().replace(/^\//,'');if(!c)return;
     hist=[c,...hist.filter(x=>x!==c)].slice(0,40);store.set('chist',hist);hi=-1;$('#cin').value='';
+    recent=[c,...recent.filter(x=>x!==c)];chips();
     api(`/api/servers/${enc(sid)}/command`,{command:c}).then(()=>setTimeout(poll,250)).catch(e=>toast(e.message))};
   $('#cin').onkeydown=e=>{if(e.key==='ArrowUp'&&hist.length){hi=Math.min(hi+1,hist.length-1);$('#cin').value=hist[hi];e.preventDefault()}
     if(e.key==='ArrowDown'){hi=Math.max(hi-1,-1);$('#cin').value=hi<0?'':hist[hi];e.preventDefault()}};
@@ -430,7 +449,7 @@ function filesView(v,sid){
 
 /* altro */
 function more(v,sid){const s=A.srv,lk=(h,ic,t,sub)=>`<a class="list-row" href="#/s/${enc(sid)}/${h}">${ic}<span class="grow"><b>${T(t)}</b><span class="sub">${T(sub)}</span></span></a>`;
-  v.innerHTML=`<div class="card">${[can('backups')&&lk('backups',I.box,'Backup','Copie di sicurezza del mondo e dei file'),can('schedules')&&lk('tasks',I.clock,'Pianificazioni','Riavvii, backup e comandi automatici'),s.plugins&&can('files')&&lk('plugins',I.puzzle,s.type==='fabric'?'Mod':'Plugin','Installa e aggiorna da Modrinth'),s.jar_updates&&can('settings')&&lk('updates',I.up,'Aggiornamenti','Nuove build e nuove versioni di Minecraft'),can('console')&&lk('crash',I.alert,'Diagnosi dei crash','Perché il server si è fermato e come rimediare'),s.plugins&&lk('map',I.map,'Mappa del mondo (BlueMap)','Mappa 3D con BlueMap, dentro il pannello'),can('settings')&&lk('settings',I.gear,'Impostazioni','Gioco, memoria, Java, aggiornamenti, Discord')].filter(Boolean).join('')||`<div class="empty">${T('Nessuna altra sezione per il tuo account')}</div>`}</div>
+  v.innerHTML=`<div class="card">${[can('backups')&&lk('backups',I.box,'Backup','Copie di sicurezza del mondo e dei file'),can('schedules')&&lk('tasks',I.clock,'Pianificazioni','Riavvii, backup, comandi e annunci automatici'),can('console')&&lk('heavy',I.cpu||I.box,'Chunk pesanti','Trova farm e macchine che fanno laggare'),s.plugins&&can('files')&&lk('plugins',I.puzzle,s.type==='fabric'?'Mod':'Plugin','Installa e aggiorna da Modrinth'),s.jar_updates&&can('settings')&&lk('updates',I.up,'Aggiornamenti','Nuove build e nuove versioni di Minecraft'),can('console')&&lk('crash',I.alert,'Diagnosi dei crash','Perché il server si è fermato e come rimediare'),s.plugins&&lk('map',I.map,'Mappa del mondo (BlueMap)','Mappa 3D con BlueMap, dentro il pannello'),can('settings')&&lk('settings',I.gear,'Impostazioni','Gioco, memoria, Java, aggiornamenti, Discord')].filter(Boolean).join('')||`<div class="empty">${T('Nessuna altra sezione per il tuo account')}</div>`}</div>
   <div class="card"><h2>${T('Informazioni')}</h2><div class="meta">${T('Tipo: {0}',esc(typeName(s.type)))} ${esc(s.version)}<br>${T('Porta: {0}',s.port)}<br>${T('Cartella: ')}<code>${esc(s.dir)}</code><br>${T('Utente di sistema: {0}',esc(s.user))}<br>${T('Codice: {0}',esc(s.id))}</div></div>`}
 
 function backupsView(v,sid){
@@ -446,9 +465,14 @@ function backupsView(v,sid){
     $$('[data-b]',v).forEach(b=>b.onclick=()=>{const n=b.dataset.b;
       sheet(`<h3>${esc(T('Backup del {0}',b.querySelector('b').textContent))}</h3><p>${esc(n)}</p><div style="display:grid;gap:10px">
         <a class="btn" href="${base}/download?name=${enc(n)}" download="${esc(n)}" data-close>${I.down}${T('Scarica')}</a>
+        ${A.me.admin?`<button class="btn" id="bcl">${I.copy}${T('Apri in una copia di prova')}</button>`:''}
+        <button class="btn" id="brb">${I.map}${T('Riporta indietro solo una zona')}</button>
         <button class="btn pri" id="brs">${T('Ripristina questo backup')}</button><button class="btn bad" id="bdl">${T('Elimina')}</button><button class="btn" data-close>${T('Chiudi')}</button></div>`,el=>{
         el.querySelector('#brs').onclick=()=>confirm2(T('Ripristinare?'),T('Il server viene fermato e TUTTI i file attuali vengono sostituiti da quelli del backup. Quello che è successo dopo il backup si perde.'),T('Ripristina'),'bad',
           ()=>act(base+'/restore',{name:n},T('Ripristino avviato')).then(r=>{showJobs();waitJob(r.job,load)}));
+        const bc=el.querySelector('#bcl');bc&&(bc.onclick=()=>confirm2(T('Aprire il backup in una copia?'),T('Creo un server nuovo, spento, con il mondo com\'era in questo backup. Il server vero non viene toccato.'),T('Crea la copia'),'pri',
+          ()=>act(`/api/servers/${enc(sid)}/clone`,{backup:n},T('Copia avviata')).then(r=>{showJobs();waitJob(r.job,j=>{if(j.result)location.hash=`#/s/${enc(j.result)}`})})));
+        el.querySelector('#brb').onclick=()=>rollbackSheet(sid,n,b.querySelector('b').textContent,()=>{showJobs();load()});
         el.querySelector('#bdl').onclick=()=>confirm2(T('Eliminare il backup?'),T('Non si può annullare.'),T('Elimina'),'bad',()=>act(base+'/delete',{name:n},T('Backup eliminato')).then(load));
       })});
     showJobs();
@@ -457,9 +481,33 @@ function backupsView(v,sid){
   load();every(showJobs,2000);
 }
 
+function rollbackSheet(sid,name,when,done){
+  api(`/api/servers/${enc(sid)}/regions`).then(r=>sheet(`<h3>${T('Riporta indietro una zona')}</h3>
+    <p>${T('I blocchi, le casse e le entità nella zona tornano com\'erano il {0}. Il resto del mondo non cambia. Se il server è acceso lo spengo (con avviso) e poi lo riaccendo.',esc(when))}</p>
+    <form id="rbf"><label class="f"><span>${T('Dimensione')}</span><select id="rbd">${Object.entries(r.dims).map(([k,l])=>`<option value="${esc(k)}">${esc(T(l))}</option>`).join('')}</select></label>
+    <div class="grid2"><label class="f"><span>${T('Da X')}</span><input type="number" id="rx1" required></label><label class="f"><span>${T('Da Z')}</span><input type="number" id="rz1" required></label></div>
+    <div class="grid2"><label class="f"><span>${T('A X')}</span><input type="number" id="rx2" required></label><label class="f"><span>${T('A Z')}</span><input type="number" id="rz2" required></label></div>
+    <p class="meta">${T('Le coordinate le vedi in gioco con F3 (riga «XYZ»): mettiti in due angoli opposti della zona. Si lavora a pezzi di 16×16 blocchi, quindi i bordi possono allargarsi un po\'. Massimo 1024×1024 blocchi. Prima di cambiare qualcosa salvo una copia dei file in .astral-rollback.')}</p>
+    <div class="grid2"><button class="btn" type="button" data-close>${T('Annulla')}</button><button class="btn bad">${T('Riporta indietro')}</button></div></form>`,el=>{
+    el.querySelector('#rbf').onsubmit=e=>{e.preventDefault();const g=id=>+el.querySelector(id).value;
+      act(`/api/servers/${enc(sid)}/rollback`,{backup:name,dim:el.querySelector('#rbd').value,x1:g('#rx1'),z1:g('#rz1'),x2:g('#rx2'),z2:g('#rz2')},T('Rollback avviato')).then(r=>{closeSheet();waitJob(r.job,done);done()})}})).catch(e=>toast(e.message))}
+
+/* chunk pesanti */
+function heavyView(v,sid){
+  const base=`/api/servers/${enc(sid)}/heavy`;
+  Promise.all([api(base),api(`/api/servers/${enc(sid)}/regions`).catch(()=>({dims:{}}))]).then(([r,d])=>{
+    v.innerHTML=`<div id="jobs"></div><div class="card"><h2>${T('Chunk pesanti')}</h2><p class="meta" style="margin-top:0">${T('Cerco i chunk con più entità (mob, oggetti a terra) e blocchi che lavorano sempre (tramogge, spawner, fornaci): di solito sono farm o macchine che fanno laggare. Leggo i file del mondo salvati, quindi va bene anche a server spento.')}</p>
+      <div class="field"><select id="hd">${Object.entries(d.dims).map(([k,l])=>`<option value="${esc(k)}" ${r.dim===k?'selected':''}>${esc(T(l))}</option>`).join('')}</select><button class="btn pri" id="hgo">${T('Cerca')}</button></div></div>
+      <div class="card"><h2>${T('Risultati')}${r.t?` <small>${fmtT(r.t)}</small>`:''}</h2>${r.chunks===null||r.chunks===undefined?`<div class="empty">${T('Ancora nessuna ricerca')}</div>`:r.chunks.length?r.chunks.map((c,i)=>`<div class="list-row"><span class="medal">${i+1}</span><span class="grow"><b>X ${c.x} · Z ${c.z}</b><span class="sub">${c.top.map(([k,n])=>`${n}× ${esc(k)}`).join(' · ')}</span></span><button class="btn sm" data-tp="${c.x} ~ ${c.z}">${T('Copia TP')}</button></div>`).join('')
+        :`<div class="empty">${T('Niente di strano: nessun chunk pesante')}</div>`}${r.scanned?`<p class="meta">${T('Controllate le {0} regioni modificate più di recente.',r.scanned)}</p>`:''}</div>`;
+    $('#hgo').onclick=()=>act(base,{dim:$('#hd').value},T('Ricerca avviata')).then(x=>waitJob(x.job,()=>heavyView(v,sid)));
+    $$('[data-tp]',v).forEach(b=>b.onclick=()=>copyText('tp @s '+b.dataset.tp).then(()=>toast(T('Copiato: tp @s {0}',b.dataset.tp))));
+    every(()=>loadSrv(sid).then(s=>{const j=$('#jobs');j&&(j.innerHTML=jobsCard(s.jobs.filter(x=>x.kind==='heavy')))}).catch(()=>{}),2000);
+  }).catch(e=>v.innerHTML=`<div class="card empty">${esc(e.message)}</div>`)}
+
 const DAYS=['Lun','Mar','Mer','Gio','Ven','Sab','Dom'];
 function taskText(t,acts){const w=t.every==='hours'?(t.hours==1?T('Ogni ora'):T('Ogni {0} ore',t.hours)):T('{0} alle {1}',t.days.length===7?T('Ogni giorno'):t.days.map(d=>T(DAYS[d])).join(', '),t.time);
-  return {title:T(acts[t.action])+(t.action==='command'?`: ${t.command}`:''),when:w}}
+  return {title:T(acts[t.action])+(['command','announce'].includes(t.action)?`: ${t.command}`:''),when:w}}
 function tasksView(v,sid){
   const base=`/api/servers/${enc(sid)}/tasks`;
   const paint=r=>{v.innerHTML=`<div class="card"><h2>${T('Pianificazioni')}</h2>
@@ -481,7 +529,7 @@ function tasksView(v,sid){
       <label class="check"><input type="checkbox" id="ten" ${t.enabled?'checked':''}><span>${T('Attiva')}</span></label>
       <div class="grid2" style="margin-top:12px">${isNew?`<button type="button" class="btn" data-close>${T('Annulla')}</button>`:`<button type="button" class="btn bad" id="tdel">${T('Elimina')}</button>`}<button class="btn pri">${T('Salva')}</button></div>
       ${isNew?'':`<button type="button" class="btn wide" id="trun" style="margin-top:10px">${T('Esegui adesso')}</button>`}</form>`,el=>{
-      let every_=t.every;const sync=()=>{const a=el.querySelector('#ta').value;el.querySelector('#tcw').hidden=a!=='command';el.querySelector('#twr').hidden=!['restart','stop'].includes(a);
+      let every_=t.every;const sync=()=>{const a=el.querySelector('#ta').value;el.querySelector('#tcw').hidden=!['command','announce'].includes(a);el.querySelector('#tcw span').textContent=a==='announce'?T('Messaggio (& per i colori)'):T('Comando');el.querySelector('#twr').hidden=!['restart','stop'].includes(a);
         el.querySelector('#tday').hidden=every_!=='day';el.querySelector('#thr').hidden=every_!=='hours';$$('[data-ev]',el).forEach(b=>b.setAttribute('aria-pressed',b.dataset.ev===every_))};
       sync();el.querySelector('#ta').onchange=sync;$$('[data-ev]',el).forEach(b=>b.onclick=()=>{every_=b.dataset.ev;sync()});
       $$('[data-d]',el).forEach(b=>b.onclick=()=>b.setAttribute('aria-pressed',b.getAttribute('aria-pressed')!=='true'));
@@ -522,6 +570,11 @@ async function settingsView(v,sid){
     <div class="card"><h2>${T('Automatismi')}</h2>${chk('s-autostart',st.autostart,'Accendi quando parte la macchina')}${chk('s-restart_on_crash',st.restart_on_crash,'Riaccendi se si blocca o va in crash')}
     ${txt('s-backups_keep','Backup da tenere',st.backups_keep,'I più vecchi vengono cancellati','number')}
     <label class="f"><span>${T('Pausa quando è vuoto')}</span>${sel('s-pause_idle',[[0,T('Mai')],[10,T('Dopo 10 minuti senza giocatori')],[15,T('Dopo 15 minuti')],[30,T('Dopo 30 minuti')],[60,T('Dopo un\'ora')]],st.pause_idle)}<small>${T('Si spegne e libera CPU e RAM. Nella lista server resta visibile come «In pausa» e si riaccende da solo quando qualcuno prova a entrare (ci mette circa un minuto).')}</small></label></div>
+    <div class="card"><h2>${T('Messaggi in chat')}</h2>${txt('s-welcome','Messaggio di benvenuto',st.welcome,'Lo vede chi entra. {nome} diventa il nome del giocatore, & per i colori (es. &6). Vuoto = niente messaggio.')}
+    ${chk('s-welcome_first',st.welcome_first,'Solo la prima volta che entra')}
+    <p class="meta">${T('Per gli annunci a orario (es. «Riavvio alle 4»), crea una pianificazione «Annuncio in chat».')}</p></div>
+    <div class="card"><h2>${T('Comandi rapidi')}</h2><p class="meta" style="margin-top:0">${T('Pulsanti nella pagina del server. Quelli «per tutti» li vede anche chi non ha la console.')}</p>
+    <div id="qlist"></div><button class="btn wide" type="button" id="qadd">${I.plus}${T('Aggiungi un comando')}</button></div>
     <div class="card"><h2>${T('Pagina pubblica')}</h2>${chk('s-public',st.public,'Mostra questo server nella pagina pubblica','Una pagina senza login da dare agli amici: stato, chi è online, indirizzo')}
     ${txt('s-public_address','Indirizzo per entrare',st.public_address,'Quello da scrivere in Minecraft, es. mioserver.duckdns.org')}
     ${chk('s-public_stats',st.public_stats,'Mostra le classifiche')}${s.plugins?chk('s-public_map',st.public_map,'Mostra la mappa a tutti','Chiunque abbia il link vede la mappa del mondo'):''}
@@ -544,6 +597,12 @@ async function settingsView(v,sid){
   const syncL=()=>{const sc=$('#s-launch').value==='script';$('#s-jar').closest('label').hidden=sc;$('#s-script').closest('label').hidden=!sc};syncL();$('#s-launch').onchange=syncL;
   const done=draft($('#sf'),'settings.'+sid);
   bindMotd(v);
+  const qrow=(c={label:'',cmd:'',all:false})=>`<div class="qrow"><input type="text" class="ql" maxlength="24" placeholder="${T('Nome, es. Giorno')}" value="${esc(c.label)}">
+    <input type="text" class="qc" maxlength="250" placeholder="${T('Comando, es. time set day')}" value="${esc(c.cmd)}" autocapitalize="off" spellcheck="false">
+    <label class="check"><input type="checkbox" class="qa" ${c.all?'checked':''}><span>${T('Per tutti')}</span></label><button type="button" class="btn sm" data-qx aria-label="${T('Togli')}">✕</button></div>`;
+  $('#qlist').innerHTML=(st.quick||[]).map(qrow).join('');
+  $('#qadd').onclick=()=>{$('#qlist').insertAdjacentHTML('beforeend',qrow());$('#qlist').dispatchEvent(new Event('input',{bubbles:true}))};
+  $('#qlist').onclick=e=>{const x=e.target.closest('[data-qx]');if(x){x.parentElement.remove();$('#sf').dispatchEvent(new Event('input'))}};
   const ic=()=>{const i=$('#icoprev');if(i)i.innerHTML=`<img alt="" src="/api/servers/${enc(sid)}/icon?v=${Date.now()}">`;$('#mcico').innerHTML=i?i.innerHTML:'';$('#icodel').disabled=false};
   if(s.icon)$('#mcico').innerHTML=`<img alt="" src="/api/servers/${enc(sid)}/icon?v=${Date.now()}">`;
   $('#icopick').onclick=()=>pickIcon(sid,ic);
@@ -556,6 +615,7 @@ async function settingsView(v,sid){
     $$('[id^="s-"]',v).forEach(i=>{if(i.id==='sdel')return;const k=i.id.slice(2);body[k]=i.type==='checkbox'?i.checked:i.type==='number'?+i.value:i.value});
     $$('[id^="p-"]',v).forEach(i=>{body.props[i.id.slice(2)]=i.type==='checkbox'?String(i.checked):i.value});
     body.discord_events=$$('[id^="de-"]',v).filter(i=>i.checked).map(i=>i.id.slice(3));
+    body.quick=$$('.qrow',v).map(r=>({label:r.querySelector('.ql').value.trim(),cmd:r.querySelector('.qc').value.trim(),all:r.querySelector('.qa').checked})).filter(q=>q.label&&q.cmd);
     act(`/api/servers/${enc(sid)}`+'/settings',body,T('Impostazioni salvate')).then(r=>{done();A.srv=r;head(r.name,`#/s/${enc(sid)}/more`)})};
   if(A.me.admin)$('#sdel').onclick=()=>sheet(`<h3>${esc(T('Eliminare {0}?',s.name))}</h3><p>${T('Il server sparisce dal pannello. Spegnilo prima.')}</p>
     ${chk('dfiles',false,'Cancella anche tutti i file','Mondo, plugin e configurazioni. I backup restano.')}
@@ -757,11 +817,16 @@ function create(v){
 function admin(v,tab){
   head(T('Pannello'),'#/');setNav(null);
   if(!A.me.admin){v.innerHTML=`<div class="card empty">${T('Solo per amministratori.')}</div>`;return}
-  const tabs=[['users','Utenti'],['java','Java'],['offsite','Backup esterni'],['audit','Registro'],['panel','Pannello']];
+  const tabs=[['users','Utenti'],['check','Controllo'],['java','Java'],['offsite','Backup esterni'],['audit','Registro'],['panel','Pannello']];
   const top=`<div class="chips">${tabs.map(([k,l])=>`<a class="chip" href="#/admin/${k}" aria-pressed="${k===tab}" style="text-decoration:none;display:inline-flex;align-items:center;color:inherit">${T(l)}</a>`).join('')}</div>`;
   if(tab==='users'){const load=()=>api('/api/users').then(r=>{
       v.innerHTML=top+`<div class="card"><h2>${T('Utenti')}</h2>${r.users.map(u=>`<button class="list-row" data-u="${esc(u.name)}">${avatar(u.name)}<span class="grow"><b>${esc(u.name)}</b><span class="sub">${u.admin?T('Amministratore: può fare tutto'):Object.keys(u.servers).length?Object.keys(u.servers).map(id=>esc((r.servers.find(s=>s.id===id)||{name:id}).name)).join(', '):T('Nessun server')}</span></span>${u.admin?'<span class="tag">ADMIN</span>':''}</button>`).join('')}
-        <button class="btn pri wide" id="unew" style="margin-top:12px">${I.plus}${T('Nuovo utente')}</button></div>`;
+        <button class="btn pri wide" id="unew" style="margin-top:12px">${I.plus}${T('Nuovo utente')}</button></div>
+        <div class="card"><h2>${T('Inviti')}</h2><p class="meta" style="margin-top:0">${T('Un link da mandare a un amico: apre il pannello, sceglie nome e password e ha già i permessi che decidi tu.')}</p><div id="invl"></div>
+        <button class="btn wide" id="inew" style="margin-top:10px">${I.plus}${T('Crea un invito')}</button></div>`;
+      $('#inew').onclick=()=>newInvite(r,load);
+      api('/api/invites').then(x=>{$('#invl').innerHTML=x.invites.map(i=>`<div class="list-row">${I.chat}<span class="grow"><b>${esc(i.note||T('Invito'))}</b><span class="sub">${T('{0} server · scade {1} · ancora {2} usi',Object.keys(i.servers).length,fmtT(i.expires),i.uses)}${i.used_by.length?' · '+T('usato da {0}',esc(i.used_by.join(', '))):''}</span></span><button class="btn sm bad" data-iv="${esc(i.id)}">${T('Annulla')}</button></div>`).join('');
+        $$('[data-iv]',v).forEach(b=>b.onclick=()=>act('/api/invites',{action:'revoke',id:b.dataset.iv},T('Invito annullato')).then(load))}).catch(()=>{});
       $('#unew').onclick=()=>editUser(null,r,load);$$('[data-u]',v).forEach(b=>b.onclick=()=>editUser(r.users.find(u=>u.name===b.dataset.u),r,load))});
     return load()}
   if(tab==='java'){const load=()=>api('/api/java').then(r=>{
@@ -770,6 +835,11 @@ function admin(v,tab){
       $$('[data-j]',v).forEach(b=>b.onclick=()=>act('/api/java',{major:+b.dataset.j},T('Installazione avviata')).then(r=>waitJob(r.job,load)))});
     every(()=>api('/api/jobs').then(r=>{const j=$('#jobs');j&&(j.innerHTML=jobsCard(r.jobs.filter(x=>x.kind==='java')))}),2000);return load()}
   if(tab==='offsite')return offsiteView(v,top);
+  if(tab==='check'){v.innerHTML=top+`<div class="card empty"><span class="spin"></span> ${T('Controllo…')}</div>`;
+    return api('/api/checkup').then(r=>{v.innerHTML=top+`<div class="card"><h2>${T('È ripartito tutto?')}</h2>
+      <p class="meta" style="margin-top:0">${r.uptime!=null?T('La macchina è accesa da {0}.',fmtUp(r.uptime)):''} ${T('Dopo un blackout o un riavvio, controlla qui che sia tutto a posto.')}</p>
+      ${r.checks.map(c=>`<div class="list-row"><span class="chk ${c.ok?'ok':'bad'}">${c.ok?'✓':'!'}</span><span class="grow"><b>${esc(T(c.title))}</b><span class="sub">${esc(T(c.detail))}</span>${c.fix?`<span class="sub fix">${esc(T(c.fix))}</span>`:''}</span></div>`).join('')}
+      <button class="btn wide" id="ckr" style="margin-top:10px">${T('Ricontrolla')}</button></div>`;$('#ckr').onclick=()=>admin(v,'check')})}
   if(tab==='audit')return api('/api/audit').then(r=>{
     v.innerHTML=top+`<div class="card audit"><h2>${T('Registro attività')}</h2>${r.entries.length?r.entries.map(e=>`<div class="list-row"><span class="grow"><b>${esc(e.user)}</b> · ${esc(e.action)}${e.server?` · <span class="tag">${esc(e.server)}</span>`:''}<span class="sub">${fmtT(e.t)}${e.detail?' · '+esc(e.detail):''}</span></span></div>`).join(''):`<div class="empty">${T('Ancora niente')}</div>`}</div>`});
   return api('/api/panel').then(r=>{
@@ -801,6 +871,23 @@ function offsiteView(v,top){
     b('#ooff',()=>confirm2(T('Disattivare i backup esterni?'),T('Le copie già fatte restano dove sono.'),T('Disattiva'),'bad',()=>act('/api/offsite',{action:'disable'},T('Disattivati')).then(load)));
   });
   every(()=>api('/api/jobs').then(r=>{const j=$('#jobs');j&&(j.innerHTML=jobsCard(r.jobs.filter(x=>x.kind==='offsite')))}),2000);return load()}
+function newInvite(r,done){
+  sheet(`<h3>${T('Nuovo invito')}</h3><form id="if">
+    <label class="f"><span>${T('Per chi (solo per ricordartelo)')}</span><input type="text" id="inote" maxlength="60" placeholder="${T('es. Marco')}"></label>
+    ${r.servers.map(s=>`<div class="section-title">${esc(s.name)}</div><div class="perm-grid">${Object.entries(r.perms).map(([k,l])=>`<label class="check"><input type="checkbox" data-s="${esc(s.id)}" data-p="${k}" ${['power','console','players'].includes(k)?'':''}><span>${esc(T(l))}</span></label>`).join('')}</div>`).join('')}
+    <p class="meta">${T('Chi vede un server ne vede sempre lo stato, anche senza altri permessi.')}</p>
+    <div class="grid2"><label class="f"><span>${T('Scade tra')}</span><select id="idays"><option value="1">${T('1 giorno')}</option><option value="7" selected>${T('7 giorni')}</option><option value="30">${T('30 giorni')}</option></select></label>
+    <label class="f"><span>${T('Quante persone')}</span><input type="number" id="iuses" value="1" min="1" max="20"></label></div>
+    <div class="grid2"><button type="button" class="btn" data-close>${T('Annulla')}</button><button class="btn pri">${T('Crea il link')}</button></div></form>`,el=>{
+    el.querySelector('#if').onsubmit=e=>{e.preventDefault();const servers={};
+      $$('[data-s]',el).forEach(c=>{servers[c.dataset.s]=servers[c.dataset.s]||[];if(c.checked)servers[c.dataset.s].push(c.dataset.p)});
+      const pick={};for(const [k,ps] of Object.entries(servers))if(ps.length)pick[k]=ps;
+      const chosen=Object.keys(pick).length?pick:Object.fromEntries(Object.keys(servers).slice(0,1).map(k=>[k,[]]));
+      act('/api/invites',{servers:chosen,days:+el.querySelector('#idays').value,uses:+el.querySelector('#iuses').value,note:el.querySelector('#inote').value},T('Invito creato')).then(x=>{
+        const link=location.origin+'/#/invite/'+x.token;
+        sheet(`<h3>${T('Ecco il link')}</h3><p>${T('Mandalo solo alla persona giusta: chi lo apre può creare l\'account.')}</p><div class="secret">${esc(link)}</div>
+          <div class="grid2" style="margin-top:10px"><button class="btn pri" id="icp">${I.copy}${T('Copia il link')}</button><button class="btn" data-close>${T('Chiudi')}</button></div>`,el2=>{
+          el2.querySelector('#icp').onclick=()=>copyText(link).then(()=>toast(T('Link copiato')))});done()})}})}
 function editUser(u,r,done){const isNew=!u;u=u||{name:'',admin:false,servers:{}};
   sheet(`<h3>${isNew?T('Nuovo utente'):esc(u.name)}</h3><form id="uf">
     ${isNew?`<label class="f"><span>${T('Nome utente')}</span><input type="text" id="un" autocapitalize="off" autocomplete="off" required></label>`:''}
@@ -861,5 +948,17 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden||!A.me||!A.
   api('/api/me').then(m=>{A.me.update=m.update;if(m.update&&Date.now()-(A.updShown||0)>18e5&&!$('#sheet').classList.contains('open'))showUpdate()}).catch(()=>{})});
 if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});
 paintBrand();
-(L.lang?Promise.resolve():pickLang()).then(()=>boot()).catch(()=>showLogin());
+function showInvite(tok){clearTimers();$('#login').hidden=true;$('#main').hidden=true;$('#nav').hidden=true;
+  const box=document.createElement('div');box.className='login';box.id='invite';document.body.append(box);
+  setTimeout(()=>{try{paintBrand()}catch{}},0);box.innerHTML=`<div class="card"><svg class="block" viewBox="0 0 16 16" aria-hidden="true"></svg><h1>${esc(L.brand('Astral Panel'))}</h1><div id="iinfo"><span class="spin"></span></div></div>`;
+  fetch('/api/invite?t='+encodeURIComponent(tok)).then(r=>r.json()).then(r=>{
+    if(r.error){$('#iinfo').innerHTML=`<p class="msg">${esc(T(r.error))}</p><button class="btn wide" id="igo">${T('Vai al login')}</button>`;$('#igo').onclick=()=>{location.hash='';box.remove();showLogin()};return}
+    $('#iinfo').innerHTML=`<p class="sub">${T('{0} ti ha invitato su: {1}',esc(r.by),esc(r.servers.join(', ')))}</p>
+      <form id="iform"><input type="text" id="iuser" placeholder="${T('Scegli un nome utente')}" autocapitalize="off" autocomplete="username" required>
+      <input type="password" id="ipw" placeholder="${T('Scegli una password (almeno 8 caratteri)')}" autocomplete="new-password" minlength="8" required>
+      <button class="btn pri wide">${T('Crea l\'account ed entra')}</button><p class="msg" id="ierr" hidden></p></form>`;
+    $('#iform').onsubmit=async e=>{e.preventDefault();try{await api('/api/invite',{t:tok,user:$('#iuser').value.trim(),password:$('#ipw').value});
+      box.remove();location.hash='#/';await boot()}catch(err){$('#ierr').hidden=false;$('#ierr').textContent=err.message}}})}
+const INV=location.hash.match(/^#\/invite\/([\w-]+)/);
+(L.lang?Promise.resolve():pickLang()).then(()=>INV?showInvite(INV[1]):boot()).catch(()=>showLogin());
 }

@@ -90,6 +90,7 @@ def on_sample(s, x, prev_active, prev_names, result, status):
         selfupdate.tell_ops(s, x, sorted(now - prev_names))
         for n in sorted(now - prev_names):
             event(s, "join", f"➡️ **{n}** è entrato")
+            __import__("servers").welcome(s, n)
         for n in sorted(prev_names - now):
             event(s, "leave", f"⬅️ **{n}** è uscito")
 

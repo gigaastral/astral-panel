@@ -11,10 +11,11 @@ import store
 SKIP = {"logs", "crash-reports", ".astral-update", "cache"}
 
 
-def clone(job, sid, user):
+def clone(job, sid, user, backup=None):
+    """Copia di prova del server; con `backup` il mondo viene da quel backup invece che da adesso."""
     s = servers.get(sid)
     root = store.config()["servers_root"]
-    name = (s["name"] + " (prova)")[:40]
+    name = (s["name"] + (" (backup)" if backup else " (prova)"))[:40]
     nid = servers.new_id(s["name"] + " prova")
     dest = os.path.join(root, nid)
     if os.path.exists(dest):
@@ -42,8 +43,26 @@ def clone(job, sid, user):
         except OSError:
             continue
         job.step(5 + 85 * done / total, f"Copio… {done // 1048576} di {total // 1048576} MB")
+    if backup:
+        import zipfile
+        import backups
+        src = backups.path_of(sid, backup)
+        job.step(90, "Metto il mondo del backup…")
+        with zipfile.ZipFile(src) as z:
+            names = z.namelist()
+            worlds = {n.split("/")[0] for n in names if n.count("/") == 1 and n.endswith("/level.dat")}
+            for w in worlds:                       # via il mondo di adesso, poi quello del backup
+                shutil.rmtree(os.path.join(dest, w), ignore_errors=True)
+            for n in names:
+                if n.split("/")[0] in worlds and not n.endswith("/"):
+                    out = os.path.normpath(os.path.join(dest, n))
+                    if not out.startswith(os.path.normpath(dest) + os.sep):
+                        continue
+                    os.makedirs(os.path.dirname(out), exist_ok=True)
+                    with z.open(n) as fi, open(out, "wb") as fo:
+                        shutil.copyfileobj(fi, fo)
     port = servers.free_port()
-    mc.write_props(dest, {"server-port": port, "motd": "Copia di prova di " + s["name"]})
+    mc.write_props(dest, {"server-port": port, "motd": ("Backup " + backup[:16] + " di " if backup else "Copia di prova di ") + s["name"]})
     for p in ("plugins/BlueMap/webserver.conf",):     # due mappe sulla stessa porta non si possono
         fp = os.path.join(dest, p)
         if os.path.exists(fp):
