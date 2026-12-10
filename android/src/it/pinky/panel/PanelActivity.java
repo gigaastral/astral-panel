@@ -39,7 +39,8 @@ import java.util.Map;
 public class PanelActivity extends Activity {
     private static final int PICK_FILES = 7;
     private static final int ASK_LOCAL = 8;
-    static final String APP_VERSION = "8";
+    private static final int ASK_NOTIFY = 9;
+    static final String APP_VERSION = "10";
     /** Android 17+: senza questo permesso l'app non raggiunge gli indirizzi di casa (192.168.x.x…). */
     private static final String LOCAL_NETWORK = "android.permission.ACCESS_LOCAL_NETWORK";
     private static final Map<String, Integer> HUES = new HashMap<>();
@@ -130,6 +131,10 @@ public class PanelActivity extends Activity {
             @Override
             public void onPageFinished(WebView view, String url) {
                 CookieManager.getInstance().flush();
+                if (url != null && isPanel(Uri.parse(url))) {     // per le notifiche ad app chiusa
+                    String c = CookieManager.getInstance().getCookie(panelUrl);
+                    if (c != null) prefs.edit().putString("cookie", c).apply();
+                }
                 if (clearOnLoad && url != null && isPanel(Uri.parse(url))) {
                     clearOnLoad = false;
                     view.clearHistory();
@@ -221,6 +226,14 @@ public class PanelActivity extends Activity {
     @Override
     public void onRequestPermissionsResult(int req, String[] perms, int[] res) {
         super.onRequestPermissionsResult(req, perms, res);
+        if (req == ASK_NOTIFY) {
+            boolean ok = res.length > 0 && res[0] == PackageManager.PERMISSION_GRANTED;
+            prefs.edit().putBoolean("push", ok).apply();
+            EventJob.schedule(this, ok);
+            if (!ok) web.evaluateJavascript("(function(){var e=document.getElementById('pon');if(e)e.checked=false})()", null);
+            Toast.makeText(this, ok ? t("Notifiche attive", "Notifications on") : t("Permesso per le notifiche negato", "Notification permission denied"), Toast.LENGTH_SHORT).show();
+            return;
+        }
         if (req != ASK_LOCAL || panelUrl == null) return;
         if (res.length > 0 && res[0] == PackageManager.PERMISSION_GRANTED) {
             onSetup = false;
@@ -233,7 +246,8 @@ public class PanelActivity extends Activity {
 
     /** Scollega del tutto: dimentica indirizzo, login, cookie e dati salvati del pannello. */
     private void forget() {
-        prefs.edit().remove("url").apply();
+        prefs.edit().remove("url").remove("cookie").remove("push").remove("push_last").apply();
+        EventJob.schedule(this, false);
         panelUrl = null;
         showingError = false;
         CookieManager.getInstance().removeAllCookies(null);
@@ -309,6 +323,30 @@ public class PanelActivity extends Activity {
         @JavascriptInterface
         public void openSetup() {
             runOnUiThread(PanelActivity.this::showSetup);
+        }
+
+        /** Notifiche sul telefono: stato attuale come JSON. */
+        @JavascriptInterface
+        public String notifyState() {
+            return "{\"enabled\":" + prefs.getBoolean("push", false) + ",\"kinds\":[\""
+                    + prefs.getString("push_kinds", "crash,stopped,health,update").replace(",", "\",\"") + "\"]}";
+        }
+
+        /** Accende/spegne le notifiche e sceglie i tipi. Ritorna "ok", "asking" (chiede il permesso) o "denied". */
+        @JavascriptInterface
+        public String notifySet(boolean on, String kinds) {
+            if (onSetup || panelUrl == null) return "denied";
+            prefs.edit().putString("push_kinds", kinds == null ? "" : kinds).apply();
+            if (on && !prefs.getBoolean("push", false)) prefs.edit().putLong("push_last", -1).apply();
+            if (on && Build.VERSION.SDK_INT >= 33
+                    && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) {
+                runOnUiThread(() -> requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, ASK_NOTIFY));
+                return "asking";
+            }
+            prefs.edit().putBoolean("push", on).apply();
+            EventJob.schedule(PanelActivity.this, on);
+            if (on) new Thread(() -> { try { EventJob.check(getApplicationContext()); } catch (Exception ignored) { } }).start();
+            return "ok";
         }
 
         /** Scollega l'app dal pannello (dimentica indirizzo e login). */

@@ -156,3 +156,23 @@ input:focus,select:focus,textarea:focus{border-color:var(--acc);outline:none}
 .card.upd{display:flex;gap:12px;align-items:center;width:100%;text-align:left;color:inherit;border:2px solid var(--acc)}
 .card.upd svg{width:30px;height:30px;flex:none;color:var(--acc)}.card.upd .sub{display:block;font-size:14px;color:var(--soft)}
 .kv{display:flex;justify-content:space-between;gap:12px;padding:6px 0}.kv span{color:var(--soft)}
+/* v10: pausa, icona, salute, chat, classifiche, mappa, MOTD, 2FA */
+.pill.paused i{background:#7289da}
+img.block.sicon{image-rendering:pixelated;border-radius:6px;object-fit:cover}
+.meta.health.ok{color:var(--ok)}.meta.health.warn{color:var(--warn)}.meta.health.bad{color:var(--bad)}
+.statgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:8px;margin:0 0 12px}
+.statgrid div{background:var(--slot);border-radius:10px;padding:8px 10px}.statgrid b{display:block;font-size:18px}.statgrid span{font-size:12px;color:var(--soft)}
+.chat #chlog{height:min(60vh,520px);overflow-y:auto;display:flex;flex-direction:column;gap:8px;padding:4px 2px}
+.chat .cmsg{display:flex;gap:10px;align-items:flex-start}.chat .cmsg svg{width:30px;height:30px;flex:none;border-radius:4px}
+.chat .cmsg p{margin:2px 0 0;overflow-wrap:anywhere}.chat .cmsg.panel b{color:var(--acc)}.chat .cmsg.server b{color:var(--warn)}
+.chat .sys{font-size:13px;color:var(--soft);text-align:center}.chat .ts{font-size:12px;color:var(--soft);font-weight:400}
+.rank .medal{width:28px;text-align:center;font-weight:800;flex:none}.rank .val{font-weight:800;white-space:nowrap}
+.mapframe{width:100%;height:min(72vh,680px);border:0;border-radius:10px;display:block;background:#10251a}
+.mcpal{margin:-4px 0 8px}.mcpal .sw{min-width:34px;padding:4px}.mcpal .sw i{display:block;width:18px;height:18px;border-radius:3px;background:var(--c);border:1px solid var(--line)}
+.motdprev{display:flex;gap:10px;align-items:center;background:#1e1e1e;border-radius:6px;padding:8px;font-family:monospace;font-size:14px;margin-bottom:12px;color:#aaa}
+.motdprev b{color:#fff;font-weight:400}.mcicon{width:48px;height:48px;flex:none;background:#333;border-radius:3px;overflow:hidden}.mcicon img{width:100%;height:100%;image-rendering:pixelated}
+.mcicon.big{width:64px;height:64px}
+.secret{font-family:monospace;font-size:18px;letter-spacing:1px;background:var(--slot);border-radius:10px;padding:12px;text-align:center;word-break:break-all;user-select:all}
+.note.bad{border-color:var(--bad)}
+#lcodef input{margin-top:0}
+.card h2>svg{width:20px;height:20px;vertical-align:-3px;display:inline-block}.rank svg{width:28px;height:28px;flex:none;border-radius:4px}

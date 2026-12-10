@@ -78,7 +78,7 @@ def read_props(d):
                 line = line.rstrip("\n")
                 if line and not line.startswith("#") and "=" in line:
                     k, v = line.split("=", 1)
-                    out[k.strip()] = v
+                    out[k.strip()] = re.sub(r"\\u([0-9a-fA-F]{4})", lambda m: chr(int(m.group(1), 16)), v)
     except OSError:
         pass
     return out
@@ -96,11 +96,16 @@ def write_props(d, changes):
         if line and not line.startswith("#") and "=" in line:
             k = line.split("=", 1)[0].strip()
             if k in changes:
-                lines[i] = f"{k}={changes[k]}"
+                lines[i] = f"{k}={_esc(changes[k])}"
                 seen.add(k)
-    lines += [f"{k}={v}" for k, v in changes.items() if k not in seen]
+    lines += [f"{k}={_esc(v)}" for k, v in changes.items() if k not in seen]
     with open(p, "w", encoding="utf-8") as f:
         f.write("\n".join(lines) + "\n")
+
+
+def _esc(v):
+    """Come Java: i caratteri non ASCII (es. § dei colori) diventano \\uXXXX."""
+    return "".join(c if ord(c) < 128 else f"\\u{ord(c):04x}" for c in str(v))
 
 
 def read_names(d, fname):

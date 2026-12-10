@@ -33,9 +33,12 @@ const I={
   clock:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 2h8v2h2v2h2v4h2v4h-2v4h-2v2h-2v2H8v-2H6v-2H4v-4H2v-4h2V6h2V4h2zm3 4v7h5v-2h-3V6z"/></svg>',
   gear:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M10 2h4v3h2V3h2v4h3v4h-3v2h3v4h-3v4h-2v-2h-2v3h-4v-3H8v2H6v-4H3v-4h3v-2H3V7h3V3h2v2h2zm-1 7v6h6V9z"/></svg>',
   up:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M11 3h2v2h2v2h2v2h-4v8h-2V9H7V7h2V5h2zM4 19h16v2H4z"/></svg>',
+  map:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M2 4l6-2 8 2 6-2v18l-6 2-8-2-6 2zm7 1v13l6 1.5V6.5z"/></svg>',
+  trophy:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 2h12v2h4v5h-2v2h-3v2h-3v3h3v2H7v-2h3v-3H7v-2H4V9H2V4h4zm0 4H4v3h2zm12 0v3h2V6z"/></svg>',
+  copy:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 2h12v14H8zm-4 6h2v12h10v2H4z"/></svg>',
   down:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M11 3h2v8h4v2h-2v2h-2v2h-2v-2H9v-2H7v-2h4zM4 19h16v2H4z"/></svg>',
 };
-const STATES={online:'Acceso',offline:'Spento',starting:'Si sta avviando',stopping:'Si sta fermando',crashed:'Arrestato per errore'};
+const STATES={online:'Acceso',offline:'Spento',starting:'Si sta avviando',stopping:'Si sta fermando',crashed:'Arrestato per errore',paused:'In pausa'};
 const TYPES={paper:'Paper',vanilla:'Vanilla',fabric:'Fabric',purpur:'Purpur',custom:'Importato'};
 const typeName=t=>TYPES[t]?T(TYPES[t]):t;
 const fmtB=b=>!b?'0 B':b>=1073741824?(b/1073741824).toFixed(1)+' GB':b>=1048576?(b/1048576).toFixed(0)+' MB':b>=1024?(b/1024).toFixed(0)+' KB':b+' B';
@@ -106,7 +109,9 @@ function showLogin(){clearTimers();$('#login').hidden=false;$('#main').hidden=tr
   setTimeout(()=>$('#luser').focus(),50)}
 $('#lform').addEventListener('submit',async e=>{
   e.preventDefault();$('#lerr').textContent='';
-  try{await api('/api/login',{user:$('#luser').value.trim(),password:$('#lpw').value});$('#lpw').value='';await boot()}
+  try{const code=$('#lcode').value.trim(),r=await api('/api/login',{user:$('#luser').value.trim(),password:$('#lpw').value,code:$('#lcodef').hidden?undefined:code});
+    if(r.need_code){$('#lcodef').hidden=false;$('#lcode').value='';$('#lcode').focus();$('#lerr').textContent=r.error?T(r.error):'';return}
+    $('#lpw').value='';$('#lcode').value='';$('#lcodef').hidden=true;await boot()}
   catch(err){$('#lerr').textContent=err.message}
 });
 async function boot(){
@@ -150,6 +155,18 @@ function panelUpdating(u){
     if(Date.now()-t0>300000){$('#upmsg').textContent=T('Ci sta mettendo troppo: ricarica la pagina tra poco, o lancia il comando a mano.');return}
     setTimeout(tick,2000)};
   setTimeout(tick,2000)}
+function askPw(title,fn){sheet(`<h3>${esc(title)}</h3><form id="apf"><label class="f"><span>${T('La tua password')}</span><input type="password" id="apw" autocomplete="current-password" required></label>
+  <div class="grid2"><button class="btn" type="button" data-close>${T('Annulla')}</button><button class="btn bad">${T('Conferma')}</button></div></form>`,el=>{
+  el.querySelector('#apw').focus();el.querySelector('#apf').onsubmit=e=>{e.preventDefault();fn(el.querySelector('#apw').value)}})}
+/* notifiche sul telefono (solo nell'app Android) */
+const PUSH_KINDS=[['crash','Crash'],['stopped','Server spento'],['online','Server acceso'],['join','Giocatori che entrano'],['health','Salute (lag, RAM, disco)'],['pause','Pausa e risveglio'],['backup','Backup'],['update','Aggiornamenti']];
+function pushCard(){let st={};try{st=JSON.parse(window.AstralApp.notifyState())}catch{}const k=st.kinds||['crash','stopped','health','update'];
+  return `<div class="card"><h2>${T('Notifiche sul telefono')}</h2><label class="check"><input type="checkbox" id="pon" ${st.enabled?'checked':''}><span>${T('Attive')}<small>${T('Arrivano anche ad app chiusa: l\'app controlla il pannello ogni 15 minuti circa (Android decide l\'orario preciso).')}</small></span></label>
+    <div class="perm-grid" id="pkinds">${PUSH_KINDS.map(([id,l])=>`<label class="check"><input type="checkbox" data-k="${id}" ${k.includes(id)?'checked':''}><span>${esc(T(l))}</span></label>`).join('')}</div></div>`}
+function bindPush(v){const on=$('#pon');if(!on)return;
+  const save=()=>{const kinds=$$('[data-k]',v).filter(i=>i.checked).map(i=>i.dataset.k);const r=window.AstralApp.notifySet(on.checked,kinds.join(','));
+    if(r==='asking')return;if(r==='denied'){on.checked=false;toast(T('Permesso per le notifiche negato: attivalo dalle impostazioni di Android'))}else toast(on.checked?T('Notifiche attive'):T('Notifiche spente'))};
+  on.onchange=save;$$('[data-k]',v).forEach(i=>i.onchange=save)}
 function appVersion(){try{return window.AstralApp&&window.AstralApp.version?String(window.AstralApp.version()):''}catch{return ''}}
 function versionsCard(){const u=A.me.update,av=appVersion();
   return `<div class="card"><h2>${T('Versioni')}</h2>
@@ -191,7 +208,7 @@ function waitJob(id,onDone){const t=setInterval(async()=>{try{const j=(await api
 
 function chart(svg,hist,o){
   const draw=()=>{const W=svg.clientWidth,H=svg.clientHeight;if(!W)return;
-    const now=Date.now()/1000,from=now-o.range*3600,pts=hist.filter(h=>h[0]>=from),idx=o.idx;
+    const now=Date.now()/1000,from=now-o.range*3600,idx=o.idx,pts=hist.filter(h=>h[0]>=from&&h[idx]!=null);
     if(pts.length<2){svg.innerHTML=`<text x="${W/2}" y="${H/2}" text-anchor="middle">${T('Il grafico si riempie un punto al minuto')}</text>`;o.note&&(o.note.textContent='');return}
     const vals=pts.map(p=>p[idx]),mx=Math.max(o.min||1,...vals)*1.15,Lm=40,B=22,Tm=8;
     const X=t=>Lm+(t-from)/(now-from)*(W-Lm-6),Y=v=>Tm+(1-v/mx)*(H-Tm-B);
@@ -237,31 +254,32 @@ async function loadSrv(sid){A.srv=await api('/api/servers/'+enc(sid));A.sid=sid;
 const can=p=>A.srv&&A.srv.perms.includes(p);
 async function server(v,sid,tab){
   const s=await loadSrv(sid);
-  head(s.name,tab==='overview'||TABS.some(t=>t[0]===tab)?'#/':`#/s/${enc(sid)}/more`);
-  const navTab=['backups','tasks','settings','updates','plugins','crash'].includes(tab)?'more':tab;
+  head(s.name,tab==='overview'||TABS.some(t=>t[0]===tab)||['chat','stats'].includes(tab)?'#/':`#/s/${enc(sid)}/more`);
+  const navTab=['backups','tasks','settings','updates','plugins','crash','map'].includes(tab)?'more':['chat','stats'].includes(tab)?'players':tab;
   setNav(TABS.filter(t=>!t[3]||can(t[3])).map(t=>({href:`#/s/${enc(sid)}/${t[0]}`,label:T(t[1]),icon:t[2],on:t[0]===navTab})));
-  ({overview,console:consoleView,players,files:filesView,more,backups:backupsView,tasks:tasksView,settings:settingsView,updates:updatesView,plugins:pluginsView,crash:crashView}[tab]||overview)(v,sid);
+  ({overview,console:consoleView,players,files:filesView,more,backups:backupsView,tasks:tasksView,settings:settingsView,updates:updatesView,plugins:pluginsView,crash:crashView,chat:chatView,stats:statsView,map:mapView}[tab]||overview)(v,sid);
 }
 
 function overview(v,sid){
   const pc=can('power'),cc=can('console');
-  v.innerHTML=`<div id="jobs"></div><div class="card" id="hero"><div class="hero">${block()}<div><span id="pill"></span><div class="big" id="pcount">–</div><div class="meta" id="pmeta"></div></div></div><div class="motd" id="motd" hidden></div><div class="msg" id="amsg" hidden></div></div><div id="alerts"></div>
+  v.innerHTML=`<div id="jobs"></div><div class="card" id="hero"><div class="hero">${A.srv.icon?`<img class="block sicon" alt="" src="/api/servers/${enc(sid)}/icon?v=${Date.now()}">`:block()}<div><span id="pill"></span><div class="big" id="pcount">–</div><div class="meta" id="pmeta"></div></div></div><div class="motd" id="motd" hidden></div><div class="msg" id="amsg" hidden></div></div><div id="alerts"></div>
   ${pc?`<div class="row3 big-btns"><button class="btn pri" id="b-start">${I.play}${T('Avvia')}</button><button class="btn" id="b-restart">${I.restart}${T('Riavvia')}</button><button class="btn bad" id="b-stop">${I.stop}${T('Ferma')}</button></div><div style="text-align:center;margin-top:10px" id="killrow" hidden><button class="btn sm" id="b-kill">${T("Forza l'arresto")}</button></div>`:''}
   ${cc?`<div class="quick"><button class="btn q" data-cmd="save-all">${I.save}${T('Salva')}</button><button class="btn q" data-cmd="time set day">${I.sun}${T('Giorno')}</button><button class="btn q" data-cmd="weather clear">${I.cloud}${T('Sereno')}</button><button class="btn" id="b-say">${I.chat}${T('Messaggio')}</button></div>`:''}
-  <div style="height:14px"></div><div class="split"><div class="card"><h2>${T('Risorse')}</h2><div id="meters"></div></div>${chartCard(['Giocatori','CPU','RAM'])}</div>`;
+  <div style="height:14px"></div><div class="split"><div class="card"><h2>${T('Risorse')}</h2><div id="meters"></div></div>${chartCard(['Giocatori','CPU','RAM',...(A.srv.health.supported?['TPS','MSPT']:[])])}</div>`;
   let hist=[];
-  const go=bindChart(v,()=>hist,[{idx:3,unit:'',min:4,step:true,fmt:x=>x.toFixed(x%1?1:0)},{idx:1,unit:'%',min:10,fmt:x=>x.toFixed(0)+'%'},{idx:2,unit:'',min:512,fmt:x=>fmtB(x*1048576)}]);
+  const go=bindChart(v,()=>hist,[{idx:3,unit:'',min:4,step:true,fmt:x=>x.toFixed(x%1?1:0)},{idx:1,unit:'%',min:10,fmt:x=>x.toFixed(0)+'%'},{idx:2,unit:'',min:512,fmt:x=>fmtB(x*1048576)},
+    {idx:4,unit:'',min:20,fmt:x=>x.toFixed(1)},{idx:5,unit:' ms',min:50,fmt:x=>x.toFixed(0)+' ms'}]);
   const paint=s=>{const st=s.state,p=s.ping;
     $('#hero').className='card '+(st==='online'?'on':st==='offline'||st==='crashed'?'off':'');
     $('#pill').innerHTML=pill(st);
     $('#pcount').innerHTML=p?`${p.players}<small> / ${p.max}</small>`:'–';
-    $('#pmeta').textContent=p?T('giocatori online · {0} · {1} ms',p.version,p.latency):st==='starting'?T('aspetto che il mondo si carichi…'):st==='crashed'?T('guarda la console per capire cosa è successo'):T('il server è spento');
+    $('#pmeta').textContent=p?T('giocatori online · {0} · {1} ms',p.version,p.latency):st==='starting'?T('aspetto che il mondo si carichi…'):st==='crashed'?T('guarda la console per capire cosa è successo'):st==='paused'?T('nessuno online: si risveglia appena qualcuno prova a entrare'):T('il server è spento');
     $('#motd').hidden=!(p&&p.motd);$('#motd').textContent=p?p.motd:'';
     $('#amsg').hidden=!s.msg;$('#amsg').textContent=s.msg?T(s.msg):'';
-    if(pc){$('#b-start').disabled=!['offline','crashed'].includes(st);$('#b-stop').disabled=st!=='online';$('#b-restart').disabled=st!=='online';$('#killrow').hidden=!['stopping','starting'].includes(st)}
+    if(pc){$('#b-start').disabled=!['offline','crashed','paused'].includes(st);$('#b-stop').disabled=st!=='online';$('#b-restart').disabled=st!=='online';$('#killrow').hidden=!['stopping','starting'].includes(st)}
     $$('.quick .btn',v).forEach(b=>b.disabled=st!=='online');
     $('#meters').innerHTML=meter('CPU',s.cpu,T('{0}% della macchina',s.cpu.toFixed(0)))+meter(T('Memoria'),100*s.mem/memB(s.settings.mem),T('{0} di {1}',fmtB(s.mem),s.settings.mem))
-      +`<div class="meta">${s.uptime?T('Acceso da {0} · ',fmtUp(s.uptime)):''}${esc(typeName(s.type))} ${esc(s.version)} · ${T('porta {0}',s.port)}</div>`;
+      +healthHtml(s)+`<div class="meta">${s.uptime?T('Acceso da {0} · ',fmtUp(s.uptime)):''}${esc(typeName(s.type))} ${esc(s.version)} · ${T('porta {0}',s.port)}</div>`;
     $('#jobs').innerHTML=jobsCard(s.jobs);
     const pend=s.pending&&[s.pending.jar&&s.pending.jar.label,...s.pending.plugins].filter(Boolean);
     $('#alerts').innerHTML=(s.crash?`<div class="card alert"><a href="#/s/${enc(sid)}/crash">${I.alert}<span><b>${T('Perché si è fermato')}</b><span class="sub">${esc(T(s.crash.title))}${s.crash.count>1?' '+T('(e altro)'):''}</span></span></a><button class="x" id="crx" aria-label="${esc(T('Chiudi'))}">×</button></div>`:'')
@@ -324,11 +342,15 @@ function avatar(name){let h=0;for(const c of name)h=(h*31+c.charCodeAt(0))>>>0;
   const pal=['b1','b2','b4','line','b3'],bg=pal[h%5],fg=pal[(h%5+2)%5];let r='';
   for(let y=0;y<8;y++)for(let x=0;x<4;x++){h=(h*1103515245+12345)>>>0;if((h>>16)&1)r+=`<rect x="${x}" y="${y}" width="1" height="1" style="fill:var(--${fg})"/><rect x="${7-x}" y="${y}" width="1" height="1" style="fill:var(--${fg})"/>`}
   return `<svg viewBox="0 0 8 8" aria-hidden="true"><rect width="8" height="8" style="fill:var(--${bg})"/>${r}<rect x="2" y="3" width="1" height="1" style="fill:hsl(var(--h) 70% 9%)"/><rect x="5" y="3" width="1" height="1" style="fill:hsl(var(--h) 70% 9%)"/></svg>`}
+function playerTabs(sid,cur){return `<div class="chips" style="margin-bottom:12px">${[['players','Giocatori'],['chat','Chat'],['stats','Classifiche']].map(([k,l])=>`<a class="chip" href="#/s/${enc(sid)}/${k}" aria-pressed="${k===cur}" style="text-decoration:none;display:inline-flex;align-items:center;color:inherit">${T(l)}</a>`).join('')}</div>`}
+const ago=t=>{const d=Date.now()/1000-t;return d<120?T('adesso'):d<3600?T('{0} min fa',Math.floor(d/60)):d<86400?T('{0} h fa',Math.floor(d/3600)):T('{0} giorni fa',Math.floor(d/86400))};
+const STAT_ROWS=[['play','Ore di gioco','h'],['mined','Blocchi minati',''],['kills','Mob uccisi',''],['deaths','Morti',''],['distance','Distanza percorsa','km']];
 function players(v,sid){
-  v.innerHTML=`<div class="card"><h2 id="plh">${T('Online')}</h2><div id="plist"><div class="empty"><span class="spin"></span></div></div></div>
+  v.innerHTML=playerTabs(sid,'players')+`<div class="card"><h2 id="plh">${T('Online')}</h2><div id="plist"><div class="empty"><span class="spin"></span></div></div></div>
   <div class="card"><h2>${T('Whitelist e ban')}</h2><form class="field" id="wlform"><input type="text" id="wlname" placeholder="${T('Nome giocatore')}" autocomplete="off" autocapitalize="off" maxlength="16"><button class="btn pri" type="submit">${T('Aggiungi')}</button></form>
-  <div id="lists"></div></div>`;
-  let P=null;
+  <div id="lists"></div><div class="meta" id="olnote" hidden></div></div>
+  <div class="card"><h2 id="kh">${T('Tutti i giocatori')}</h2><input type="search" id="kfind" placeholder="${T('Cerca')}" style="margin-bottom:8px"><div id="known"></div></div>`;
+  let P=null,kq='';
   const pa=(n,a)=>act(`/api/servers/${enc(sid)}/players`,{name:n,action:a}).then(r=>{toast(T(r.out).slice(0,140));setTimeout(load,700)});
   const paint=()=>{
     $('#plh').textContent=T('Online ({0})',P.online.length);
@@ -336,18 +358,24 @@ function players(v,sid){
       :`<div class="empty">${P.running?T('Nessuno sta giocando in questo momento'):T('Il server è spento')}</div>`;
     const lst=(t,arr,a)=>`<details ${t==='Whitelist'?'open':''} style="margin-top:12px"><summary style="font-weight:800;min-height:36px;cursor:pointer">${T(t)} (${arr.length})</summary><div class="chips" style="margin-top:6px">${arr.length?arr.map(n=>`<button class="chip" data-p="${esc(n)}" data-a="${a}">${esc(n)} ✕</button>`).join(''):`<span class="meta">${T('Vuota')}</span>`}</div></details>`;
     $('#lists').innerHTML=lst('Whitelist',P.whitelist,'wl_remove')+lst('Bannati',P.banned,'pardon')+lst('Operatori',P.ops,'deop');
+    $('#olnote').hidden=!P.offline_mode;$('#olnote').textContent=T('Il server accetta anche account non originali: whitelist, op e ban usano l\'UUID offline giusto per ogni nome.');
+    const kn=P.known.filter(k=>!kq||k.name.toLowerCase().includes(kq));
+    $('#kh').textContent=T('Tutti i giocatori ({0})',P.known.length);
+    $('#known').innerHTML=kn.slice(0,80).map(k=>`<button class="list-row" data-p="${esc(k.name)}">${avatar(k.name)}<span class="grow"><b>${esc(k.name)}</b><span class="sub">${P.online.includes(k.name)?T('online adesso'):T('visto {0}',ago(k.seen))}${k.stats?' · '+T('{0} h di gioco',k.stats.play):''}</span></span>${P.ops.includes(k.name)?'<span class="tag">OP</span>':''}${P.banned.includes(k.name)?`<span class="tag">${T('bannato')}</span>`:''}</button>`).join('')||`<div class="empty">${T('Nessun giocatore ancora')}</div>`;
   };
+  $('#kfind').oninput=e=>{kq=e.target.value.toLowerCase();P&&paint()};
   const load=()=>api(`/api/servers/${enc(sid)}/players`).then(r=>{P=r;paint()}).catch(e=>$('#plist').innerHTML=`<div class="empty">${esc(e.message)}</div>`);
   every(load,6000);
   const PA={wl_remove:'Togliere dalla whitelist',pardon:'Togliere il ban',deop:'Togliere i poteri da operatore'};
   v.onclick=e=>{const b=e.target.closest('[data-p]');if(!b||!P)return;const n=b.dataset.p;
     if(b.dataset.a)return confirm2(n,T(PA[b.dataset.a])+'?',T('Conferma'),'pri',()=>pa(n,b.dataset.a));
-    const op=P.ops.includes(n);
-    sheet(`<div class="list-row" style="margin-bottom:10px">${avatar(n)}<h3 style="margin:0">${esc(n)}</h3></div><div class="grid2">
-      <button class="btn" data-x="survival">${T('Sopravvivenza')}</button><button class="btn" data-x="creative">${T('Creativa')}</button>
-      <button class="btn" data-x="adventure">${T('Avventura')}</button><button class="btn" data-x="spectator">${T('Spettatore')}</button>
-      <button class="btn" data-x="${op?'deop':'op'}">${op?T('Togli OP'):T('Rendi OP')}</button><button class="btn" data-x="kick">${T('Espelli')}</button>
-      <button class="btn bad" data-x="ban" style="grid-column:1/-1">${T('Banna')}</button></div><button class="btn wide" style="margin-top:10px" data-close>${T('Chiudi')}</button>`,
+    const op=P.ops.includes(n),on=P.online.includes(n),wl=P.whitelist.includes(n),ban=P.banned.includes(n),k=P.known.find(x=>x.name===n);
+    const stats=k&&k.stats?`<div class="statgrid">${STAT_ROWS.map(([id,l,u])=>`<div><b>${esc(String(k.stats[id]))}${u?' '+u:''}</b><span>${T(l)}</span></div>`).join('')}</div>`:'';
+    sheet(`<div class="list-row" style="margin-bottom:10px">${avatar(n)}<span class="grow"><h3 style="margin:0">${esc(n)}</h3><span class="sub">${on?T('online adesso'):k?T('visto {0}',ago(k.seen)):''}</span></span></div>${stats}<div class="grid2">
+      ${on?`<button class="btn" data-x="survival">${T('Sopravvivenza')}</button><button class="btn" data-x="creative">${T('Creativa')}</button>
+      <button class="btn" data-x="adventure">${T('Avventura')}</button><button class="btn" data-x="spectator">${T('Spettatore')}</button>`:''}
+      <button class="btn" data-x="${op?'deop':'op'}">${op?T('Togli OP'):T('Rendi OP')}</button><button class="btn" data-x="${wl?'wl_remove':'wl_add'}">${wl?T('Togli dalla whitelist'):T('Metti in whitelist')}</button>
+      ${on?`<button class="btn" data-x="kick">${T('Espelli')}</button>`:''}<button class="btn ${ban?'':'bad'}" data-x="${ban?'pardon':'ban'}" ${on?'':'style="grid-column:1/-1"'}>${ban?T('Togli il ban'):T('Banna')}</button></div><button class="btn wide" style="margin-top:10px" data-close>${T('Chiudi')}</button>`,
       el=>$$('[data-x]',el).forEach(x=>x.onclick=()=>{const a=x.dataset.x;closeSheet();
         if(a==='ban')return confirm2(T('Bannare {0}?',n),T('Non potrà più entrare finché non togli il ban.'),T('Banna'),'bad',()=>pa(n,a));pa(n,a)}))};
   $('#wlform').onsubmit=e=>{e.preventDefault();const n=$('#wlname').value.trim();
@@ -402,7 +430,7 @@ function filesView(v,sid){
 
 /* altro */
 function more(v,sid){const s=A.srv,lk=(h,ic,t,sub)=>`<a class="list-row" href="#/s/${enc(sid)}/${h}">${ic}<span class="grow"><b>${T(t)}</b><span class="sub">${T(sub)}</span></span></a>`;
-  v.innerHTML=`<div class="card">${[can('backups')&&lk('backups',I.box,'Backup','Copie di sicurezza del mondo e dei file'),can('schedules')&&lk('tasks',I.clock,'Pianificazioni','Riavvii, backup e comandi automatici'),s.plugins&&can('files')&&lk('plugins',I.puzzle,s.type==='fabric'?'Mod':'Plugin','Installa e aggiorna da Modrinth'),s.jar_updates&&can('settings')&&lk('updates',I.up,'Aggiornamenti','Nuove build e nuove versioni di Minecraft'),can('console')&&lk('crash',I.alert,'Diagnosi dei crash','Perché il server si è fermato e come rimediare'),can('settings')&&lk('settings',I.gear,'Impostazioni','Gioco, memoria, Java, aggiornamenti, Discord')].filter(Boolean).join('')||`<div class="empty">${T('Nessuna altra sezione per il tuo account')}</div>`}</div>
+  v.innerHTML=`<div class="card">${[can('backups')&&lk('backups',I.box,'Backup','Copie di sicurezza del mondo e dei file'),can('schedules')&&lk('tasks',I.clock,'Pianificazioni','Riavvii, backup e comandi automatici'),s.plugins&&can('files')&&lk('plugins',I.puzzle,s.type==='fabric'?'Mod':'Plugin','Installa e aggiorna da Modrinth'),s.jar_updates&&can('settings')&&lk('updates',I.up,'Aggiornamenti','Nuove build e nuove versioni di Minecraft'),can('console')&&lk('crash',I.alert,'Diagnosi dei crash','Perché il server si è fermato e come rimediare'),s.plugins&&lk('map',I.map,'Mappa del mondo','Mappa 3D con BlueMap, dentro il pannello'),can('settings')&&lk('settings',I.gear,'Impostazioni','Gioco, memoria, Java, aggiornamenti, Discord')].filter(Boolean).join('')||`<div class="empty">${T('Nessuna altra sezione per il tuo account')}</div>`}</div>
   <div class="card"><h2>${T('Informazioni')}</h2><div class="meta">${T('Tipo: {0}',esc(typeName(s.type)))} ${esc(s.version)}<br>${T('Porta: {0}',s.port)}<br>${T('Cartella: ')}<code>${esc(s.dir)}</code><br>${T('Utente di sistema: {0}',esc(s.user))}<br>${T('Codice: {0}',esc(s.id))}</div></div>`}
 
 function backupsView(v,sid){
@@ -410,7 +438,10 @@ function backupsView(v,sid){
   const load=()=>api(base).then(r=>{
     v.innerHTML=`<div id="jobs"></div><div class="card"><h2>${T('Backup')} <small>${T('tiene gli ultimi {0}',r.keep)}</small></h2><button class="btn pri wide" id="bnew" style="margin-bottom:12px">${I.box}${T('Crea un backup adesso')}</button>
     ${r.backups.length?r.backups.map(b=>`<button class="list-row" data-b="${esc(b.name)}">${I.box}<span class="grow"><b>${fmtT(b.time)}</b><span class="sub">${fmtB(b.size)} · ${/_auto/.test(b.name)?T('automatico'):T('manuale')}</span></span></button>`).join(''):`<div class="empty">${T('Nessun backup ancora')}</div>`}</div>
-    <div class="meta" style="padding:0 6px">${T('Il backup si fa anche col server acceso: il salvataggio del mondo viene messo in pausa per qualche istante.')}</div>`;
+    <div class="meta" style="padding:0 6px 14px">${T('Il backup si fa anche col server acceso: il salvataggio del mondo viene messo in pausa per qualche istante.')}</div>
+    <div class="card"><h2>${T('Copie fuori dalla macchina')}</h2><div id="remote">${r.offsite?`<div class="empty"><span class="spin"></span></div>`:`<p class="meta" style="margin-top:0">${T('Se il disco si rompe perdi anche i backup. Puoi copiarli in automatico su Google Drive, Dropbox o un PC di casa.')}</p>${A.me.admin?`<a class="btn wide" href="#/admin/offsite">${T('Configura i backup esterni')}</a>`:''}`}</div></div>`;
+    if(r.offsite)api(base+'/remote').then(x=>{$('#remote').innerHTML=x.backups.length?x.backups.map(b=>`<button class="list-row" data-rb="${esc(b.name)}">${I.cloud}<span class="grow"><b>${esc(b.name.replace(/_(auto|manuale)?\.zip$/,'').replace('_',' ').replace(/-(\d\d)-(\d\d)$/,':$1:$2'))}</b><span class="sub">${fmtB(b.size)}</span></span></button>`).join(''):`<div class="empty">${T('Ancora nessuna copia: la prima si fa al prossimo backup')}</div>`;
+      $$('[data-rb]',v).forEach(b=>b.onclick=()=>confirm2(T('Riportare questo backup?'),T('Lo scarico sulla macchina; poi lo trovi in alto e puoi ripristinarlo.'),T('Riporta qui'),'pri',()=>act(base+'/fetch',{name:b.dataset.rb},T('Download avviato')).then(r=>{showJobs();waitJob(r.job,load)})))}).catch(e=>$('#remote').innerHTML=`<div class="empty">${esc(e.message)}</div>`);
     $('#bnew').onclick=()=>act(base,{},T('Backup avviato')).then(r=>{showJobs();waitJob(r.job,load)});
     $$('[data-b]',v).forEach(b=>b.onclick=()=>{const n=b.dataset.b;
       sheet(`<h3>${esc(T('Backup del {0}',b.querySelector('b').textContent))}</h3><p>${esc(n)}</p><div style="display:grid;gap:10px">
@@ -472,7 +503,7 @@ async function settingsView(v,sid){
   const txt=(id,label,val,hint='',type='text')=>`<label class="f"><span>${T(label)}</span><input type="${type}" id="${id}" value="${esc(val)}" autocapitalize="off">${hint?`<small>${T(hint)}</small>`:''}</label>`;
   const opt=a=>a.map(([k,l])=>[k,T(l)]);
   v.innerHTML=`<form id="sf"><div class="card"><h2>${T('Il gioco')}</h2>
-    ${txt('s-name','Nome nel pannello',st.name)}${txt('p-motd','Messaggio nella lista server (MOTD)',p.motd)}
+    ${txt('s-name','Nome nel pannello',st.name)}${motdEditor(p.motd)}
     <div class="grid2">${txt('p-max-players','Giocatori massimi',p['max-players'],'','number')}${txt('s-port','Porta',st.port,'','number')}</div>
     <div class="grid2"><label class="f"><span>${T('Difficoltà')}</span>${sel('p-difficulty',opt([['peaceful','Pacifica'],['easy','Facile'],['normal','Normale'],['hard','Difficile']]),p.difficulty)}</label>
     <label class="f"><span>${T('Modalità')}</span>${sel('p-gamemode',opt([['survival','Sopravvivenza'],['creative','Creativa'],['adventure','Avventura'],['spectator','Spettatore']]),p.gamemode)}</label></div>
@@ -489,7 +520,12 @@ async function settingsView(v,sid){
     <div class="grid2">${txt('s-jar','File .jar',st.jar)}${txt('s-script','Script',st.script)}</div>
     ${txt('s-jvm_args','Argomenti Java extra',st.jvm_args,'Facoltativi, es. -XX:+UseG1GC')}</div>
     <div class="card"><h2>${T('Automatismi')}</h2>${chk('s-autostart',st.autostart,'Accendi quando parte la macchina')}${chk('s-restart_on_crash',st.restart_on_crash,'Riaccendi se si blocca o va in crash')}
-    ${txt('s-backups_keep','Backup da tenere',st.backups_keep,'I più vecchi vengono cancellati','number')}</div>
+    ${txt('s-backups_keep','Backup da tenere',st.backups_keep,'I più vecchi vengono cancellati','number')}
+    <label class="f"><span>${T('Pausa quando è vuoto')}</span>${sel('s-pause_idle',[[0,T('Mai')],[10,T('Dopo 10 minuti senza giocatori')],[15,T('Dopo 15 minuti')],[30,T('Dopo 30 minuti')],[60,T('Dopo un\'ora')]],st.pause_idle)}<small>${T('Si spegne e libera CPU e RAM. Nella lista server resta visibile come «In pausa» e si riaccende da solo quando qualcuno prova a entrare (ci mette circa un minuto).')}</small></label></div>
+    <div class="card"><h2>${T('Pagina pubblica')}</h2>${chk('s-public',st.public,'Mostra questo server nella pagina pubblica','Una pagina senza login da dare agli amici: stato, chi è online, indirizzo')}
+    ${txt('s-public_address','Indirizzo per entrare',st.public_address,'Quello da scrivere in Minecraft, es. mioserver.duckdns.org')}
+    ${chk('s-public_stats',st.public_stats,'Mostra le classifiche')}${s.plugins?chk('s-public_map',st.public_map,'Mostra la mappa a tutti','Chiunque abbia il link vede la mappa del mondo'):''}
+    <a class="btn wide" href="/status" target="_blank" rel="noopener" style="margin-top:6px">${T('Apri la pagina pubblica')}</a></div>
     ${s.jar_updates||s.plugins?`<div class="card"><h2>${T('Aggiornamenti automatici')}</h2>
     ${s.jar_updates?`<label class="f"><span>${T('File del server')}</span>${sel('s-auto_update',opt([['off','Non aggiornare da solo'],['build','Nuove build della stessa versione'],['version','Anche nuove versioni di Minecraft']]),st.auto_update)}<small>${T('Prima di cambiare versione di Minecraft faccio un backup del mondo.')}</small></label>`:''}
     <label class="f"><span>${T('Quali versioni')}</span>${sel('s-update_mode',opt([['safe','Solo stabili e plugin dichiarati compatibili'],['latest','Sempre l\'ultima, anche sperimentale']]),st.update_mode)}</label>
@@ -500,9 +536,20 @@ async function settingsView(v,sid){
     <div class="perm-grid">${Object.entries(s.discord_events).map(([k,l])=>`<label class="check"><input type="checkbox" id="de-${k}" ${(st.discord_events||[]).includes(k)?'checked':''}><span>${esc(T(l))}</span></label>`).join('')}</div>
     <button type="button" class="btn wide" id="sdt" style="margin-top:10px">${T('Invia un messaggio di prova')}</button></div>
     <button class="btn pri wide" style="margin-bottom:14px">${I.save}${T('Salva le impostazioni')}</button><div class="meta" style="padding:0 6px 14px">${T('Le modifiche valgono dal prossimo riavvio del server.')}</div></form>
+    <div class="card"><h2>${T('Icona del server')}</h2><div class="list-row"><span class="mcicon big" id="icoprev">${s.icon?`<img alt="" src="/api/servers/${enc(sid)}/icon?v=${Date.now()}">`:''}</span><span class="grow sub">${T('Compare nella lista server di Minecraft. Va bene qualsiasi immagine: la ritaglio e la porto a 64×64.')}</span></div>
+    <div class="grid2" style="margin-top:10px"><button class="btn" type="button" id="icopick">${T('Scegli immagine')}</button><button class="btn" type="button" id="icodel" ${s.icon?'':'disabled'}>${T('Togli icona')}</button></div></div>
+    ${A.me.admin?`<div class="card"><h2>${T('Server di prova')}</h2><p class="meta" style="margin-top:0">${T('Crea una copia completa di questo server (mondo, plugin e impostazioni) su un\'altra porta, per provare plugin e aggiornamenti senza rischiare il mondo vero. Resta spenta finché non la accendi.')}</p><div id="cljob"></div><button class="btn wide" type="button" id="sclone">${T('Crea una copia di prova')}</button></div>`:''}
     ${A.me.admin?`<div class="card"><h2>${T('Zona pericolosa')}</h2><button class="btn bad wide" id="sdel">${T('Elimina questo server')}</button></div>`:''}`;
   const syncL=()=>{const sc=$('#s-launch').value==='script';$('#s-jar').closest('label').hidden=sc;$('#s-script').closest('label').hidden=!sc};syncL();$('#s-launch').onchange=syncL;
   const done=draft($('#sf'),'settings.'+sid);
+  bindMotd(v);
+  const ic=()=>{const i=$('#icoprev');if(i)i.innerHTML=`<img alt="" src="/api/servers/${enc(sid)}/icon?v=${Date.now()}">`;$('#mcico').innerHTML=i?i.innerHTML:'';$('#icodel').disabled=false};
+  if(s.icon)$('#mcico').innerHTML=`<img alt="" src="/api/servers/${enc(sid)}/icon?v=${Date.now()}">`;
+  $('#icopick').onclick=()=>pickIcon(sid,ic);
+  $('#icodel').onclick=()=>act(`/api/servers/${enc(sid)}/icon`,{remove:true},T('Icona tolta')).then(()=>{$('#icoprev').innerHTML='';$('#mcico').innerHTML='';$('#icodel').disabled=true});
+  const cl=$('#sclone');cl&&(cl.onclick=()=>confirm2(T('Creare una copia di prova?'),T('Copio tutta la cartella del server: serve spazio su disco quanto il server stesso.'),T('Crea la copia'),'pri',
+    ()=>act(`/api/servers/${enc(sid)}/clone`,{},T('Copia avviata')).then(r=>{cl.disabled=true;const t=setInterval(()=>api('/api/jobs').then(x=>{const j=x.jobs.find(y=>y.id===r.job);if(!j)return;$('#cljob').innerHTML=jobsCard([j],T('Copia in corso'));
+      if(j.status!=='running'){clearInterval(t);cl.disabled=false;if(j.status==='done'&&j.result)$('#cljob').innerHTML+=`<a class="btn pri wide" href="#/s/${enc(j.result)}">${T('Apri la copia')}</a>`}}),1500);A.timers.push(t)})));
   $('#sdt').onclick=()=>act(`/api/servers/${enc(sid)}/discord-test`,{url:$('#s-discord_webhook').value},T('Messaggio di prova inviato'));
   $('#sf').onsubmit=e=>{e.preventDefault();const body={props:{}};
     $$('[id^="s-"]',v).forEach(i=>{if(i.id==='sdel')return;const k=i.id.slice(2);body[k]=i.type==='checkbox'?i.checked:i.type==='number'?+i.value:i.value});
@@ -582,6 +629,80 @@ function pluginsView(v,sid){
 }
 
 /* diagnosi dei crash */
+/* salute: TPS e MSPT */
+function healthHtml(s){const h=s.health;if(!h||!h.supported||s.state!=='online'||h.tps==null)return'';
+  const lvl=h.tps>=19?'ok':h.tps>=15?'warn':'bad';
+  return meter('TPS',h.tps/20*100,`${h.tps.toFixed(1)} / 20`)+`<div class="meta health ${lvl}">${lvl==='ok'?T('Va liscio'):lvl==='warn'?T('Un po\' di lag'):T('Lagga parecchio')}${h.mspt!=null?' · '+T('{0} ms per tick (massimo 50)',h.mspt.toFixed(0)):''}${h.swap>300*1048576?' · '+T('Linux sta usando la swap: abbassa la memoria del server'):''}</div>`}
+
+/* chat */
+function chatView(v,sid){
+  v.innerHTML=playerTabs(sid,'chat')+`<div class="card chat"><div id="chlog" aria-live="polite"><div class="empty"><span class="spin"></span></div></div>
+    <form class="field" id="chform" style="margin-top:10px"><input type="text" id="chin" maxlength="240" placeholder="${T('Scrivi a tutti i giocatori…')}" autocomplete="off"><button class="btn pri" type="submit" style="min-width:56px" aria-label="${T('Invia')}">${I.play}</button></form>
+    <div class="meta">${T('Il messaggio compare in gioco con il tuo nome del pannello.')}</div></div>`;
+  const log=$('#chlog');let off=-1,msgs=[],busy=false;
+  const row=m=>m.kind==='joined'||m.kind==='left'?`<div class="sys">${esc(m.name)} ${m.kind==='joined'?T('è entrato'):T('è uscito')} <span class="ts">${esc(m.t.slice(0,5))}</span></div>`
+    :`<div class="cmsg ${m.kind}">${m.kind==='chat'?avatar(m.name):''}<div><b>${esc(m.kind==='server'?T('Server'):m.name)}${m.kind==='panel'?' · '+T('pannello'):''}</b> <span class="ts">${esc(m.t.slice(0,5))}</span><p>${esc(m.text)}</p></div></div>`;
+  const paint=()=>{const end=log.scrollHeight-log.scrollTop-log.clientHeight<80;
+    log.innerHTML=msgs.slice(-300).map(row).join('')||`<div class="empty">${T('Ancora nessun messaggio da quando il server si è acceso')}</div>`;if(end)log.scrollTop=log.scrollHeight};
+  const poll=async()=>{if(busy)return;busy=true;try{const r=await api(`/api/servers/${enc(sid)}/chat?offset=${off}`);
+    if(r.reset)msgs=r.messages;else msgs=msgs.concat(r.messages);off=r.offset;if(r.reset||r.messages.length)paint();
+    $('#chin').disabled=!r.running;$('#chin').placeholder=r.running?T('Scrivi a tutti i giocatori…'):T('Il server è spento')}catch{}busy=false};
+  every(poll,2000);
+  $('#chform').onsubmit=e=>{e.preventDefault();const t=$('#chin').value.trim();if(!t)return;
+    api(`/api/servers/${enc(sid)}/chat`,{text:t}).then(()=>{$('#chin').value='';setTimeout(poll,300)}).catch(e=>toast(e.message))};
+}
+
+/* classifiche */
+function statsView(v,sid){
+  v.innerHTML=playerTabs(sid,'stats')+`<div id="boards"><div class="empty"><span class="spin"></span></div></div>`;
+  api(`/api/servers/${enc(sid)}/stats`).then(r=>{const medal=['🥇','🥈','🥉'];
+    $('#boards').innerHTML=`<div class="split">${Object.entries(r.boards).filter(([,b])=>b.rows.length).map(([k,b])=>`<div class="card"><h2>${I.trophy} ${T(b.title)}</h2>${b.rows.map((x,i)=>`<div class="list-row rank">${i<3?`<span class="medal">${medal[i]}</span>`:`<span class="medal">${i+1}</span>`}${avatar(x.name)}<b class="grow">${esc(x.name)}</b><span class="val">${esc(String(x.value))}${b.unit?' '+b.unit:''}</span></div>`).join('')}</div>`).join('')}</div>`
+      +(r.players?`<div class="meta" style="padding:0 6px">${T('Dati letti dal mondo: si aggiornano quando il server salva (di solito ogni 5 minuti).')}</div>`:`<div class="card empty">${T('Nessun giocatore ancora')}</div>`);
+  }).catch(e=>$('#boards').innerHTML=`<div class="card empty">${esc(e.message)}</div>`);
+}
+
+/* mappa del mondo (BlueMap) */
+function mapView(v,sid){
+  const base=`/api/servers/${enc(sid)}/map`;
+  const load=()=>api(base).then(m=>{
+    if(!m.plugins){v.innerHTML=`<div class="card empty">${T('La mappa funziona con server Paper, Purpur e simili.')}</div>`;return}
+    if(m.ready){v.innerHTML=`<div class="card" style="padding:8px"><iframe class="mapframe" src="/map/${enc(sid)}/" title="${T('Mappa del mondo')}"></iframe></div>
+      <div class="grid2"><a class="btn" href="/map/${enc(sid)}/" target="_blank" rel="noopener">${I.map}${T('Apri a schermo intero')}</a><button class="btn" id="mrl">${I.restart}${T('Ricarica')}</button></div>
+      <div class="meta" style="padding:10px 6px">${T('La prima volta BlueMap disegna tutto il mondo: sulla PS4 può volerci qualche ora, e intanto la CPU lavora di più.')}</div>`;
+      $('#mrl').onclick=()=>{$('.mapframe').src=$('.mapframe').src};return}
+    const step=!m.installed?['1','Installa BlueMap','Lo scarico da Modrinth: si attiva al prossimo riavvio del server.','install']
+      :!m.configured?['2','Riavvia il server','BlueMap crea i suoi file al primo avvio. Poi torna qui.',null]
+      :!m.accepted?['3','Attiva la mappa','BlueMap deve scaricare le texture di Minecraft dai server di Mojang. Toccando il tasto accetti questo download e lo faccio disegnare con un solo thread, per non pesare sulla CPU.','accept']
+      :['4','Accendi il server','La mappa si vede quando il server è acceso e BlueMap è partito (ci vuole un minuto).',null];
+    v.innerHTML=`<div id="jobs"></div><div class="card"><h2>${I.map} ${T('Mappa del mondo')}</h2><p class="meta" style="margin-top:0">${T('Una mappa 3D del mondo con i giocatori in tempo reale, dentro il pannello.')}</p>
+      <div class="list-row"><span class="medal">${step[0]}</span><span class="grow"><b>${T(step[1])}</b><span class="sub">${T(step[2])}</span></span></div>
+      ${step[3]?`<button class="btn pri wide" id="mgo" style="margin-top:12px">${T(step[1])}</button>`:''}</div>`;
+    const b=$('#mgo');b&&(b.onclick=()=>act(base,{action:step[3]},step[3]==='install'?T('Installazione avviata'):T('Mappa attivata')).then(r=>r.job?waitJob(r.job,load):load()));
+  }).catch(e=>v.innerHTML=`<div class="card empty">${esc(e.message)}</div>`);
+  load();
+}
+
+/* editor del MOTD con i codici colore § */
+const MC={0:'#000000',1:'#0000AA',2:'#00AA00',3:'#00AAAA',4:'#AA0000',5:'#AA00AA',6:'#FFAA00',7:'#AAAAAA',8:'#555555',9:'#5555FF',a:'#55FF55',b:'#55FFFF',c:'#FF5555',d:'#FF55FF',e:'#FFFF55',f:'#FFFFFF'};
+function motdHtml(t){let out='',st={c:'#AAAAAA',b:0,i:0,u:0,s:0};
+  String(t).replace(/\\n/g,'\n').split(/(§[0-9a-fk-or])/i).forEach(part=>{const m=part.match(/^§([0-9a-fk-or])$/i);
+    if(m){const k=m[1].toLowerCase();if(MC[k])st={c:MC[k],b:0,i:0,u:0,s:0};else if(k==='l')st.b=1;else if(k==='o')st.i=1;else if(k==='n')st.u=1;else if(k==='m')st.s=1;else if(k==='r')st={c:'#AAAAAA',b:0,i:0,u:0,s:0};return}
+    if(part)out+=`<span style="color:${st.c};${st.b?'font-weight:800;':''}${st.i?'font-style:italic;':''}${st.u||st.s?`text-decoration:${st.u?'underline ':''}${st.s?'line-through':''};`:''}">${esc(part).replace(/\n/g,'<br>')}</span>`});
+  return out}
+function motdEditor(val){return `<label class="f"><span>${T('Messaggio nella lista server (MOTD)')}</span><input type="text" id="p-motd" value="${esc(val)}" maxlength="120" autocomplete="off"></label>
+  <div class="chips mcpal">${Object.entries(MC).map(([k,c])=>`<button type="button" class="chip sw" data-mc="${k}" title="§${k}" style="--c:${c}"><i></i></button>`).join('')}
+  <button type="button" class="chip" data-mc="l"><b>B</b></button><button type="button" class="chip" data-mc="o"><i>I</i></button><button type="button" class="chip" data-mc="n"><u>U</u></button><button type="button" class="chip" data-mc="r">${T('Normale')}</button><button type="button" class="chip" data-mc="nl">↵</button></div>
+  <div class="motdprev"><span class="mcicon" id="mcico"></span><div><b>${esc(A.srv.name)}</b><div id="motdp"></div></div></div>`}
+function bindMotd(v){const inp=$('#p-motd'),pv=()=>$('#motdp').innerHTML=motdHtml(inp.value);pv();inp.addEventListener('input',pv);
+  $$('[data-mc]',v).forEach(b=>b.onclick=()=>{const k=b.dataset.mc,code=k==='nl'?'\\n':'§'+k,a=inp.selectionStart??inp.value.length,z=inp.selectionEnd??a;
+    inp.value=inp.value.slice(0,a)+code+inp.value.slice(z);inp.focus();inp.setSelectionRange(a+code.length,a+code.length);inp.dispatchEvent(new Event('input',{bubbles:true}))})}
+
+/* icona del server: qualsiasi immagine diventa un PNG 64×64 */
+function pickIcon(sid,done){const f=document.createElement('input');f.type='file';f.accept='image/*';
+  f.onchange=()=>{const file=f.files[0];if(!file)return;const img=new Image();img.onload=()=>{const c=document.createElement('canvas');c.width=c.height=64;const x=c.getContext('2d');
+    const sz=Math.min(img.width,img.height);x.imageSmoothingQuality='high';x.drawImage(img,(img.width-sz)/2,(img.height-sz)/2,sz,sz,0,0,64,64);URL.revokeObjectURL(img.src);
+    act(`/api/servers/${enc(sid)}/icon`,{png:c.toDataURL('image/png')},T('Icona salvata: compare dopo un riavvio del server')).then(done)};img.src=URL.createObjectURL(file)};f.click()}
+
 function crashView(v,sid){
   const SRC={crash:'crash report',console:'console di adesso',previous:"log dell'avvio prima"};
   api(`/api/servers/${enc(sid)}/crash`).then(r=>{
@@ -629,7 +750,7 @@ function create(v){
 function admin(v,tab){
   head(T('Pannello'),'#/');setNav(null);
   if(!A.me.admin){v.innerHTML=`<div class="card empty">${T('Solo per amministratori.')}</div>`;return}
-  const tabs=[['users','Utenti'],['java','Java'],['audit','Registro'],['panel','Pannello']];
+  const tabs=[['users','Utenti'],['java','Java'],['offsite','Backup esterni'],['audit','Registro'],['panel','Pannello']];
   const top=`<div class="chips">${tabs.map(([k,l])=>`<a class="chip" href="#/admin/${k}" aria-pressed="${k===tab}" style="text-decoration:none;display:inline-flex;align-items:center;color:inherit">${T(l)}</a>`).join('')}</div>`;
   if(tab==='users'){const load=()=>api('/api/users').then(r=>{
       v.innerHTML=top+`<div class="card"><h2>${T('Utenti')}</h2>${r.users.map(u=>`<button class="list-row" data-u="${esc(u.name)}">${avatar(u.name)}<span class="grow"><b>${esc(u.name)}</b><span class="sub">${u.admin?T('Amministratore: può fare tutto'):Object.keys(u.servers).length?Object.keys(u.servers).map(id=>esc((r.servers.find(s=>s.id===id)||{name:id}).name)).join(', '):T('Nessun server')}</span></span>${u.admin?'<span class="tag">ADMIN</span>':''}</button>`).join('')}
@@ -641,6 +762,7 @@ function admin(v,tab){
         <div class="card"><h2>${T('Installa')}</h2><p class="meta" style="margin-top:0">${T('Minecraft 26.x vuole Java 25, dalla 1.20.5 alla 1.21.x Java 21, dalla 1.18 alla 1.20.4 Java 17.')}</p><div class="row3">${[17,21,25].map(m=>`<button class="btn" data-j="${m}">Java ${m}</button>`).join('')}</div></div>`;
       $$('[data-j]',v).forEach(b=>b.onclick=()=>act('/api/java',{major:+b.dataset.j},T('Installazione avviata')).then(r=>waitJob(r.job,load)))});
     every(()=>api('/api/jobs').then(r=>{const j=$('#jobs');j&&(j.innerHTML=jobsCard(r.jobs.filter(x=>x.kind==='java')))}),2000);return load()}
+  if(tab==='offsite')return offsiteView(v,top);
   if(tab==='audit')return api('/api/audit').then(r=>{
     v.innerHTML=top+`<div class="card audit"><h2>${T('Registro attività')}</h2>${r.entries.length?r.entries.map(e=>`<div class="list-row"><span class="grow"><b>${esc(e.user)}</b> · ${esc(e.action)}${e.server?` · <span class="tag">${esc(e.server)}</span>`:''}<span class="sub">${fmtT(e.t)}${e.detail?' · '+esc(e.detail):''}</span></span></div>`).join(''):`<div class="empty">${T('Ancora niente')}</div>`}</div>`});
   return api('/api/panel').then(r=>{
@@ -649,15 +771,40 @@ function admin(v,tab){
     const done=draft($('#pf'),'panel');
     $('#pf').onsubmit=e=>{e.preventDefault();act('/api/panel',{title:$('#ptitle').value},T('Salvato')).then(r=>{done();A.me.title=r.title;paintBrand()})}});
 }
+function offsiteView(v,top){
+  const load=()=>api('/api/offsite').then(r=>{const c=r.settings,last=c.last;
+    v.innerHTML=top+`<div id="jobs"></div><div class="card"><h2>${T('Backup fuori dalla macchina')}</h2><p class="meta" style="margin-top:0">${T('Dopo ogni backup ne copio una copia altrove, così se il disco si rompe non perdi il mondo. Uso rclone.')}</p>
+      ${c.enabled?`<div class="list-row">${I.cloud}<span class="grow"><b>${esc(T(c.label||c.type))}</b><span class="sub">${T('Cartella: {0} · tiene gli ultimi {1} per server',esc(c.folder),c.keep)}</span></span></div>
+      ${last?`<div class="note ${last.ok?'':'bad'}">${last.ok?T('Ultima copia riuscita: {0}',fmtT(last.t)):T('Ultima copia non riuscita ({0}): {1}',fmtT(last.t),esc(last.error||''))}</div>`:''}
+      <div class="grid2" style="margin-top:10px"><button class="btn" id="otest">${T('Prova la connessione')}</button><button class="btn bad" id="ooff">${T('Disattiva')}</button></div>`
+      :!r.rclone?`<button class="btn pri wide" id="oinst">${T('Installa rclone')}</button>`
+      :`<form id="of"><label class="f"><span>${T('Dove copiarli')}</span><select id="otype">${Object.entries(r.types).map(([k,l])=>`<option value="${k}">${esc(T(l))}</option>`).join('')}</select></label>
+        <div data-for="drive dropbox"><div class="note">${T('Sul tuo PC scarica rclone da rclone.org, apri il terminale nella sua cartella e scrivi:')}<br><code id="ocmd">rclone authorize "drive"</code><br>${T('Si apre il browser: accedi e consenti. Poi copia il testo che rclone stampa tra le frecce (inizia con {) e incollalo qui.')}</div>
+          <label class="f"><span>${T('Codice di rclone')}</span><textarea id="otoken" rows="3" spellcheck="false"></textarea></label></div>
+        <div data-for="sftp smb" hidden><div class="grid2"><label class="f"><span>${T('Computer (IP o nome)')}</span><input type="text" id="ohost" placeholder="192.168.3.39" autocapitalize="off"></label><label class="f"><span>${T('Utente')}</span><input type="text" id="ouser" autocapitalize="off"></label></div>
+          <label class="f"><span>${T('Password')}</span><input type="password" id="opw" autocomplete="new-password"></label><div class="meta" data-for="smb">${T('Per una cartella condivisa di Windows: il nome della condivisione va all\'inizio della cartella qui sotto, es. Backup/astral.')}</div></div>
+        <div data-for="custom" hidden><label class="f"><span>${T('Sezione di rclone.conf')}</span><textarea id="oconf" rows="6" spellcheck="false" placeholder="[onedrive]&#10;type = onedrive&#10;token = {...}"></textarea><small>${T('Per OneDrive e altri servizi: configura rclone sul PC con «rclone config» e copia qui la sezione dal file rclone.conf.')}</small></label></div>
+        <div class="grid2"><label class="f"><span>${T('Cartella')}</span><input type="text" id="ofolder" value="${esc(c.folder)}" autocapitalize="off"></label><label class="f"><span>${T('Quanti tenerne per server')}</span><input type="number" id="okeep" value="${c.keep}" min="1" max="365"></label></div>
+        <button class="btn pri wide">${T('Salva e prova')}</button></form>`}</div>`;
+    const ty=$('#otype');if(ty){const sync=()=>{$$('[data-for]',v).forEach(d=>d.hidden=!d.dataset.for.split(' ').includes(ty.value));$('#ocmd').textContent=`rclone authorize "${ty.value==='dropbox'?'dropbox':'drive'}"`};ty.onchange=sync;sync();
+      $('#of').onsubmit=e=>{e.preventDefault();act('/api/offsite',{action:'configure',type:ty.value,token:$('#otoken').value,host:$('#ohost').value,user:$('#ouser').value,password:$('#opw').value,conf:$('#oconf').value,folder:$('#ofolder').value,keep:+$('#okeep').value},T('Backup esterni attivi')).then(load)}}
+    const b=(id,f)=>{const e=$(id);e&&(e.onclick=f)};
+    b('#oinst',()=>act('/api/offsite',{action:'install'},T('Installazione avviata')).then(r=>waitJob(r.job,load)));
+    b('#otest',()=>act('/api/offsite',{action:'test'},T('Connessione riuscita')));
+    b('#ooff',()=>confirm2(T('Disattivare i backup esterni?'),T('Le copie già fatte restano dove sono.'),T('Disattiva'),'bad',()=>act('/api/offsite',{action:'disable'},T('Disattivati')).then(load)));
+  });
+  every(()=>api('/api/jobs').then(r=>{const j=$('#jobs');j&&(j.innerHTML=jobsCard(r.jobs.filter(x=>x.kind==='offsite')))}),2000);return load()}
 function editUser(u,r,done){const isNew=!u;u=u||{name:'',admin:false,servers:{}};
   sheet(`<h3>${isNew?T('Nuovo utente'):esc(u.name)}</h3><form id="uf">
     ${isNew?`<label class="f"><span>${T('Nome utente')}</span><input type="text" id="un" autocapitalize="off" autocomplete="off" required></label>`:''}
     <label class="f"><span>${isNew?T('Password'):T('Nuova password')}</span><input type="password" id="up" autocomplete="new-password" ${isNew?'required':''} placeholder="${isNew?T('almeno 8 caratteri'):T('lascia vuoto per non cambiarla')}"></label>
+    ${u.totp?`<div class="note">${I.check} ${T('Ha l\'accesso a due fattori attivo.')} <button type="button" class="btn sm" id="utf">${T('Disattivalo')}</button></div>`:''}
     <label class="check"><input type="checkbox" id="ua" ${u.admin?'checked':''}><span>${T('Amministratore')}<small>${T('Può fare tutto, anche creare server e gestire utenti')}</small></span></label>
     <div id="uperm">${r.servers.map(s=>`<div class="section-title">${esc(s.name)}</div><div class="perm-grid">${Object.entries(r.perms).map(([k,l])=>`<label class="check"><input type="checkbox" data-s="${esc(s.id)}" data-p="${k}" ${(u.servers[s.id]||[]).includes(k)?'checked':''}><span>${esc(T(l))}</span></label>`).join('')}</div>`).join('')||`<p>${T('Non ci sono ancora server.')}</p>`}
     <p class="meta">${T('Chi vede un server ne vede sempre lo stato. Con «File» o «Impostazioni» può far girare codice sul server: dallo solo a persone fidate.')}</p></div>
     <div class="grid2" style="margin-top:12px">${isNew||u.name===A.me.user?`<button type="button" class="btn" data-close>${T('Annulla')}</button>`:`<button type="button" class="btn bad" id="udel">${T('Elimina')}</button>`}<button class="btn pri">${T('Salva')}</button></div></form>`,el=>{
     const sync=()=>el.querySelector('#uperm').hidden=el.querySelector('#ua').checked;sync();el.querySelector('#ua').onchange=sync;
+    const tf=el.querySelector('#utf');tf&&(tf.onclick=()=>act('/api/users',{name:u.name,reset_totp:true},T('Accesso a due fattori disattivato per {0}',u.name)).then(()=>{closeSheet();done()}));
     el.querySelector('#uf').onsubmit=e=>{e.preventDefault();const servers={};
       $$('[data-s]',el).forEach(c=>{if(c.checked)(servers[c.dataset.s]=servers[c.dataset.s]||[]).push(c.dataset.p)});
       act('/api/users',{name:isNew?el.querySelector('#un').value.trim():u.name,password:el.querySelector('#up').value||null,admin:el.querySelector('#ua').checked,servers},T('Utente salvato')).then(()=>{closeSheet();done()})};
@@ -675,9 +822,23 @@ function account(v){
   <form class="card" id="pwf"><h2>${T('Cambia password')}</h2><label class="f"><span>${T('Password attuale')}</span><input type="password" id="op" autocomplete="current-password" required></label>
   <label class="f"><span>${T('Nuova password')}</span><input type="password" id="np" autocomplete="new-password" minlength="8" required></label><button class="btn pri wide">${T('Cambia password')}</button></form>
   <div class="card"><h2>${T('App sul telefono')}</h2>${window.AstralApp?`<p class="meta" style="margin-top:0">${T("Stai usando l'app Android.")}</p><button class="btn wide" id="chg">${T('Collega un altro pannello')}</button>${window.AstralApp.forgetPanel?`<button class="btn wide" id="fgt" style="margin-top:10px">${T('Scollega questo pannello')}</button><p class="meta">${T("Esci e fa dimenticare all'app questo indirizzo.")}</p>`:''}`:`<p class="meta" style="margin-top:0">${T("Su Android puoi usare l'app Astral Panel, oppure dal browser: menu ⋮ › «Installa app». Su iPhone: Condividi › «Aggiungi alla schermata Home».")}</p>`}</div>
+  <div class="card"><h2>${T('Accesso a due fattori')}</h2>${A.me.totp?`<p class="meta" style="margin-top:0">${I.check} ${T('Attivo: al login serve anche il codice dell\'app di autenticazione.')}</p><button class="btn wide" id="tfoff">${T('Disattiva')}</button>`
+    :`<p class="meta" style="margin-top:0">${T('Oltre alla password chiede un codice di 6 cifre che cambia ogni 30 secondi, da Google Authenticator, Microsoft Authenticator, Aegis o simili. Consigliato se il pannello è raggiungibile da Internet.')}</p><button class="btn pri wide" id="tfon">${T('Attiva')}</button>`}</div>
+  ${window.AstralApp&&window.AstralApp.notifyState?pushCard():''}
   ${versionsCard()}
   <div class="grid2"><button class="btn" id="lo">${T('Esci')}</button><button class="btn bad" id="loa">${T('Esci ovunque')}</button></div>`;
   const vu=$('#vupd');vu&&(vu.onclick=showUpdate);
+  const on=$('#tfon'),off=$('#tfoff');
+  on&&(on.onclick=()=>api('/api/me',{totp:'setup'}).then(r=>sheet(`<h3>${T('Attiva l\'accesso a due fattori')}</h3>
+    <p>${T('1. Nell\'app di autenticazione aggiungi un account con questa chiave (o tocca il tasto se sei sul telefono):')}</p>
+    <div class="secret">${esc(r.secret.match(/.{1,4}/g).join(' '))}</div>
+    <div class="grid2" style="margin:10px 0"><button class="btn" type="button" id="tfcp">${I.copy}${T('Copia la chiave')}</button><a class="btn" href="${esc(r.uri)}">${T('Apri nell\'app')}</a></div>
+    <form id="tff"><label class="f"><span>${T('2. Scrivi il codice di 6 cifre che ti mostra')}</span><input type="text" id="tfc" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required></label>
+    <div class="grid2"><button class="btn" type="button" data-close>${T('Annulla')}</button><button class="btn pri">${T('Attiva')}</button></div></form>`,el=>{
+      el.querySelector('#tfcp').onclick=()=>copyText(r.secret);
+      el.querySelector('#tff').onsubmit=e=>{e.preventDefault();act('/api/me',{totp:'enable',code:el.querySelector('#tfc').value},T('Accesso a due fattori attivo')).then(()=>{closeSheet();A.me.totp=true;render()})}})).catch(e=>toast(e.message)));
+  off&&(off.onclick=()=>askPw(T('Disattivare l\'accesso a due fattori?'),pw=>act('/api/me',{totp:'disable',password:pw},T('Disattivato')).then(()=>{closeSheet();A.me.totp=false;render()})));
+  bindPush(v);
   $$('[data-lang]',v).forEach(b=>b.onclick=()=>{L.setLang(b.dataset.lang);render()});
   $$('[data-acc]',v).forEach(b=>b.onclick=()=>{L.setAccent(b.dataset.acc);$$('[data-acc]',v).forEach(x=>x.setAttribute('aria-pressed',x===b))});
   $('#pwf').onsubmit=e=>{e.preventDefault();act('/api/me',{old_password:$('#op').value,new_password:$('#np').value},T('Password cambiata')).then(()=>{$('#op').value=$('#np').value=''})};

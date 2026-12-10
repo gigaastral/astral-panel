@@ -68,13 +68,92 @@ def user_from_token(tok):
         return None
 
 
-def login(name, pw, ip):
+class NeedCode(PermissionError):
+    """Password giusta, ma serve anche il codice a 6 cifre."""
+
+
+# ---------- accesso a due fattori (TOTP, come Google Authenticator) ----------
+def totp_new_secret():
+    return base64.b32encode(secrets.token_bytes(20)).decode().rstrip("=")
+
+
+def totp_code(secret, counter):
+    key = base64.b32decode(secret + "=" * (-len(secret) % 8))
+    h = hmac.new(key, counter.to_bytes(8, "big"), "sha1").digest()
+    o = h[-1] & 15
+    return f"{(int.from_bytes(h[o:o + 4], 'big') & 0x7FFFFFFF) % 1000000:06d}"
+
+
+def totp_check(secret, code, last=0):
+    """Ritorna il contatore usato (per non accettare due volte lo stesso codice), o 0."""
+    code = re.sub(r"\s", "", str(code or ""))
+    if not re.fullmatch(r"\d{6}", code):
+        return 0
+    now = int(time.time()) // 30
+    for c in (now - 1, now, now + 1):
+        if c > last and hmac.compare_digest(totp_code(secret, c), code):
+            return c
+    return 0
+
+
+def totp_uri(name, secret):
+    import urllib.parse
+    issuer = store.config()["title"] or "Astral Panel"
+    return (f"otpauth://totp/{urllib.parse.quote(issuer)}:{urllib.parse.quote(name)}?secret={secret}"
+            f"&issuer={urllib.parse.quote(issuer)}&digits=6&period=30")
+
+
+def totp_setup(name):
+    with store.LOCK:
+        us = users()
+        sec = totp_new_secret()
+        us[name]["totp_pending"] = sec
+        save_users(us)
+    return {"secret": sec, "uri": totp_uri(name, sec)}
+
+
+def totp_enable(name, code):
+    with store.LOCK:
+        us = users()
+        u = us[name]
+        sec = u.get("totp_pending")
+        c = sec and totp_check(sec, code)
+        if not c:
+            raise ValueError("Codice sbagliato: controlla l'ora del telefono e riprova")
+        u.update(totp=sec, totp_last=c)
+        u.pop("totp_pending", None)
+        u["gen"] = u.get("gen", 0) + 1      # esce dagli altri dispositivi
+        save_users(us)
+
+
+def totp_disable(name):
+    with store.LOCK:
+        us = users()
+        for k in ("totp", "totp_last", "totp_pending"):
+            us[name].pop(k, None)
+        save_users(us)
+
+
+def login(name, pw, ip, code=None):
     now = time.time()
     cnt, until = FAILS.get(ip, [0, 0])
     if until > now:
         raise PermissionError(f"Troppi tentativi, riprova tra {int(until - now) // 60 + 1} min")
     u = users().get(name)
     if u and verify_hash(pw, u["hash"]):
+        if u.get("totp"):
+            if not code:
+                raise NeedCode("Serve il codice dell'app di autenticazione")
+            c = totp_check(u["totp"], code, u.get("totp_last", 0))
+            if not c:
+                cnt += 1
+                FAILS[ip] = [cnt, now + 300 if cnt >= 5 else 0]
+                time.sleep(1)
+                raise NeedCode("Codice sbagliato")
+            with store.LOCK:
+                us = users()
+                us[name]["totp_last"] = c
+                save_users(us)
         FAILS.pop(ip, None)
         return make_token(name)
     cnt += 1
@@ -146,7 +225,7 @@ def logout_all(name):
 
 
 def public_users():
-    return [{"name": n, "admin": bool(u.get("admin")), "servers": u.get("servers", {})}
+    return [{"name": n, "admin": bool(u.get("admin")), "servers": u.get("servers", {}), "totp": bool(u.get("totp"))}
             for n, u in sorted(users().items())]
 
 

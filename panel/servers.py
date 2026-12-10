@@ -21,6 +21,8 @@ DEFAULTS = {
     "auto_update": "off", "update_mode": "safe", "auto_plugins": False, "update_restart": True,
     "update_pending": None, "jar_build": "", "discord_webhook": "", "crash_dismissed": 0,
     "discord_events": ["online", "stopped", "crash", "backup", "update"],
+    "public": False, "public_address": "", "public_stats": True, "public_map": False,
+    "pause_idle": 0, "paused": False, "clone_of": "",
 }
 UPDATE_MODES = ("off", "build", "version")
 MEM_RE = re.compile(r"^\d{1,6}[MG]$")
@@ -74,6 +76,8 @@ def add(rec):
 
 def remove(sid, delete_files=False):
     s = get(sid)
+    import pause
+    pause.release(s)
     RUNNER.remove(s)
     with store.LOCK:
         _save_all([x for x in all_servers() if x["id"] != sid])
@@ -233,7 +237,7 @@ WantedBy=multi-user.target
 ANSI = re.compile(rb"\x1b\[[0-9;?]*[A-Za-z]|\r")
 
 
-def console_read(s, offset):
+def console_read(s, offset, raw=False):
     p = log_path(s)
     try:
         size = os.path.getsize(p)
@@ -249,7 +253,11 @@ def console_read(s, offset):
         data, start = data[nl + 1:], start + nl + 1
     cut = data.rfind(b"\n") + 1
     data = data[:cut]
-    return {"offset": start + cut, "text": ANSI.sub(b"", data).decode("utf-8", "replace"), "reset": reset}
+    text = ANSI.sub(b"", data).decode("utf-8", "replace")
+    if not raw:
+        import health
+        text = "".join(x for x in text.splitlines(True) if not health.hidden(x))
+    return {"offset": start + cut, "text": text, "reset": reset}
 
 
 def console_note(s, text):
@@ -306,6 +314,8 @@ def state_of(s):
         if act[0] in ("start", "restart") and not x["ping"]:
             return "starting"
     a = x["active"]
+    if s.get("paused") and a not in ("active", "activating"):
+        return "paused"
     if a == "active":
         return "online" if x["ping"] else "starting"
     if a == "activating":
@@ -384,6 +394,8 @@ def sample_once(now, prev_machine):
         else:
             x["ping"] = None
         try:
+            import pause
+            pause.check(s, x, now)
             notify.on_sample(s, x, prev_active, prev_names, r.get("result", ""), r.get("status", 0))
         except Exception:  # noqa: BLE001
             import traceback
@@ -405,7 +417,9 @@ def sampler():
                 for s in all_servers():
                     x = st(s["id"])
                     pl = x["ping"]["players"] if x["ping"] else 0
-                    x["hist"] = (x["hist"] + [[t, x["cpu"], round(x["mem"] / 1048576), pl]])[-1440:]
+                    x["hist"] = (x["hist"] + [[t, x["cpu"], round(x["mem"] / 1048576), pl, x.get("tps"), x.get("mspt")]])[-1440:]
+                import health
+                health.tick()
         except Exception:  # noqa: BLE001
             import traceback
             traceback.print_exc()
@@ -415,6 +429,9 @@ def sampler():
 # ---------- accensione ----------
 def power(s, action, warn=False, user=None, lang="it"):
     """start, stop, restart, kill. Gira in un thread: avvisa i giocatori e ferma con calma."""
+    if s.get("paused"):
+        import pause
+        pause.release(s)
     x = st(s["id"])
     x["action"], x["msg"] = (action, time.time()), ""
     en = lang == "en"

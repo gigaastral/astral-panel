@@ -1,14 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="it.pinky.panel"
-    android:versionCode="8"
-    android:versionName="8">
+    android:versionCode="10"
+    android:versionName="10">
 
     <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="37" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Android 17+: serve per raggiungere un pannello nella rete di casa (192.168.x.x…) -->
     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
+    <!-- notifiche sul telefono: crash, server spento, giocatori… -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <application
         android:label="Astral Panel"
@@ -24,6 +27,11 @@
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode|smallestScreenSize"
             android:windowSoftInputMode="adjustResize"
             android:launchMode="singleTask" />
+
+        <service
+            android:name=".EventJob"
+            android:permission="android.permission.BIND_JOB_SERVICE"
+            android:exported="false" />
 
         <!-- .MainActivity resta il nome di prima, così l'icona sulla home sopravvive all'aggiornamento. -->
         <activity-alias

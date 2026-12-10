@@ -49,6 +49,11 @@ class DemoRunner:
             for p in x["players"]:
                 time.sleep(1.5)
                 line(s, f"{p} joined the game")
+            chats = ["ciao a tutti!", "qualcuno ha del ferro?", "ho trovato un villaggio a nord", "gg", "torno alla base"]
+            while x["active"] == "active":
+                time.sleep(random.uniform(8, 20))
+                if x["active"] == "active" and x["players"]:
+                    line(s, f"<{random.choice(x['players'])}> {random.choice(chats)}")
         threading.Thread(target=boot, daemon=True).start()
 
     def stop(self, s):
@@ -99,11 +104,22 @@ class DemoRunner:
                 if w[1] in x["players"]:
                     x["players"].remove(w[1])
                 line(s, f"{'Kicked' if w[0] == 'kick' else 'Banned'} {w[1]}: by an operator")
+            elif w[0] == "tps":
+                t = round(random.uniform(18.6, 20.0), 1)
+                line(s, f"TPS from last 1m, 5m, 15m: {t}, {min(20.0, t + 0.3)}, 20.0")
+            elif w[0] == "mspt":
+                a = round(random.uniform(18, 46), 1)
+                line(s, "Server tick times (avg/min/max) from last 5s, 10s, 1m:")
+                line(s, f"◴ {a}/{a / 2:.1f}/{a * 2:.1f}, {a}/{a / 2:.1f}/{a * 2:.1f}, {a}/{a / 2:.1f}/{a * 2.5:.1f}")
+            elif w[0] in ("tellraw", "bluemap"):
+                pass
             elif w[0] == "save-all":
                 line(s, "Saving the game (this may take a moment!)")
                 line(s, "Saved the game")
             elif w[0] == "say":
                 line(s, "[Server] " + cmd[4:])
+            elif w[0] == "_chat":
+                line(s, f"<{w[1]}> " + " ".join(w[2:]), "INFO")
             elif w[0] in ("save-off", "save-on"):
                 line(s, "Automatic saving is now " + ("disabled" if w[0] == "save-off" else "enabled"))
             elif w[0] == "time":
@@ -148,6 +164,26 @@ def seed():
         for f, c in files.items():
             with open(os.path.join(d, f), "w") as fh:
                 fh.write(c)
+        import world
+        os.makedirs(os.path.join(d, "world", "stats"), exist_ok=True)
+        cache = []
+        for i, n in enumerate(NAMES + ["Griefer99"]):
+            u = world.offline_uuid(n)
+            cache.append({"name": n, "uuid": u, "expiresOn": "2027-01-01 00:00:00 +0000"})
+            r = random.Random(n)
+            stats = {"stats": {"minecraft:custom": {"minecraft:play_time": r.randint(20, 400) * 72000,
+                                                    "minecraft:deaths": r.randint(0, 60), "minecraft:mob_kills": r.randint(10, 2500),
+                                                    "minecraft:walk_one_cm": r.randint(10**6, 9 * 10**7),
+                                                    "minecraft:fly_one_cm": r.randint(0, 5 * 10**7)},
+                               "minecraft:mined": {"minecraft:stone": r.randint(100, 40000), "minecraft:dirt": r.randint(50, 9000)}}}
+            for sub, ext, body in (("stats", ".json", json.dumps(stats)), ("playerdata", ".dat", "x")):
+                fp = os.path.join(d, "world", sub, u + ext)
+                with open(fp, "w") as fh:
+                    fh.write(body)
+                t = time.time() - r.randint(0, 20 * 86400)
+                os.utime(fp, (t, t))
+        with open(os.path.join(d, "usercache.json"), "w") as fh:
+            json.dump(cache, fh)
         tasks = [{"id": "t1", "action": "backup", "command": "", "every": "day", "time": "04:00",
                   "days": list(range(7)), "hours": 6, "warn": True, "enabled": True, "last": 0},
                  {"id": "t2", "action": "restart", "command": "", "every": "day", "time": "05:00",

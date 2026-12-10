@@ -5,15 +5,16 @@ import threading
 import time
 import urllib.request
 
+import events
 import selfupdate
 import store
 
 WEBHOOK_RE = re.compile(r"^https://(?:(?:ptb|canary)\.)?discord(?:app)?\.com/api/webhooks/\d+/[\w-]+$")
 EVENTS = {"online": "Server acceso", "stopped": "Server spento", "crash": "Crash", "join": "Giocatori che entrano ed escono",
-          "backup": "Backup", "update": "Aggiornamenti"}
+          "backup": "Backup", "update": "Aggiornamenti", "health": "Salute (lag, RAM, disco)", "pause": "Pausa e risveglio"}
 DEFAULT_EVENTS = ["online", "stopped", "crash", "backup", "update"]
 COLORS = {"online": 0x3BA55C, "stopped": 0x99AAB5, "crash": 0xED4245, "join": 0x5865F2, "leave": 0x5865F2,
-          "backup": 0xFAA61A, "update": 0xEB459E, "test": 0xFF3029}
+          "backup": 0xFAA61A, "update": 0xEB459E, "test": 0xFF3029, "health": 0xF0B232, "pause": 0x7289DA}
 _LAST = {}
 
 
@@ -31,16 +32,18 @@ def post(url, title, text, color):
         return r.status
 
 
-def event(s, kind, text):
-    """Manda la notifica in sottofondo, se il server ha un webhook e quell'evento è attivo."""
-    url = s.get("discord_webhook") or ""
-    group = "join" if kind in ("join", "leave") else kind
-    if not url or store.DEMO or group not in (s.get("discord_events") or []):
-        return
+def event(s, kind, text, feed=True):
+    """Registra l'evento (per le notifiche sul telefono) e lo manda su Discord se il server ha un webhook."""
     key = (s["id"], kind, text)
     if time.time() - _LAST.get(key, 0) < 30:   # niente doppioni ravvicinati
         return
     _LAST[key] = time.time()
+    if feed:
+        events.add(s["id"], kind, text, s["name"])
+    url = s.get("discord_webhook") or ""
+    group = "join" if kind in ("join", "leave") else kind
+    if not url or store.DEMO or group not in (s.get("discord_events") or []):
+        return
 
     def go():
         try:
@@ -71,7 +74,9 @@ def on_sample(s, x, prev_active, prev_names, result, status):
         event(s, "online", f"🟢 Acceso: {x['ping'].get('version', '')}".strip())
     if prev_active == "active" and a != "active":
         x["_online_sent"] = False
-        if status == 75:
+        if s.get("paused"):
+            pass                            # la pausa ha già il suo messaggio
+        elif status == 75:
             event(s, "update", "🔄 Riavvio per aggiornare i plugin")
         elif recent or result == "success":
             event(s, "stopped", "⚫ Spento")

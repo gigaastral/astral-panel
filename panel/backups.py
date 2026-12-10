@@ -86,7 +86,15 @@ def create(job, sid, label="manuale"):
         if os.path.exists(dest + ".part"):
             os.remove(dest + ".part")
     prune(sid, s["backups_keep"])
-    job.step(100, f"Backup creato ({os.path.getsize(dest) // 1048576} MB)")
+    import offsite
+    up = offsite.upload(job, sid, dest)
+    size = os.path.getsize(dest) // 1048576
+    if up is True:
+        job.step(100, f"Backup creato ({size} MB) e copiato fuori dalla macchina")
+    elif up:
+        job.step(100, f"Backup creato ({size} MB), ma la copia esterna non è riuscita: {up}")
+    else:
+        job.step(100, f"Backup creato ({size} MB)")
     job["result"] = name
 
 

@@ -69,6 +69,8 @@ def main():
                 servers.RUNNER.write(s)
             except Exception as e:  # noqa: BLE001
                 print(f"Server {s['id']}: {e}")
+    import pause
+    pause.boot()
     threading.Thread(target=servers.sampler, daemon=True).start()
     threading.Thread(target=scheduler.loop, daemon=True).start()
     threading.Thread(target=updates.loop, daemon=True).start()

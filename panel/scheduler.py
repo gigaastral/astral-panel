@@ -45,6 +45,8 @@ def due(t, now):
 
 def run(s, t):
     sid, who = s["id"], "pianificazione"
+    if s.get("paused") and t["action"] in ("restart", "stop", "command"):
+        return                              # in pausa: non serve svegliarlo per un riavvio
     auth.audit(who, sid, "task:" + t["action"], t.get("command", ""))
     if t["action"] == "backup":
         if not jobs.busy(sid, {"backup", "restore"}):

@@ -11,17 +11,23 @@ from http.server import BaseHTTPRequestHandler
 
 import auth
 import backups
+import clone
 import crash
+import events
+import extras
+import health
 import create
 import files
 import jobs
 import mc
 import notify
+import offsite
 import scheduler
 import selfupdate
 import servers
 import store
 import updates
+import world
 
 PLAYER_RE = re.compile(r"^[A-Za-z0-9_]{1,16}$")
 PLAYER_CMDS = {"kick": "kick {n}", "ban": "ban {n}", "pardon": "pardon {n}", "op": "op {n}", "deop": "deop {n}",
@@ -33,8 +39,10 @@ PROPS_EDITABLE = ["motd", "max-players", "difficulty", "gamemode", "pvp", "white
                   "level-seed", "level-name", "enable-command-block"]
 SETTINGS_KEYS = ["name", "mem", "min_mem", "java", "jvm_args", "launch", "jar", "script", "port",
                  "autostart", "restart_on_crash", "backups_keep", "auto_update", "update_mode", "auto_plugins",
-                 "update_restart", "discord_webhook", "discord_events"]
-STATIC = {"/": "index.html", "/index.html": "index.html", "/app.js": "app.js", "/i18n.js": "i18n.js", "/app.css": "app.css"}
+                 "update_restart", "discord_webhook", "discord_events", "public", "public_address", "public_stats",
+                 "public_map", "pause_idle"]
+STATIC = {"/": "index.html", "/index.html": "index.html", "/app.js": "app.js", "/i18n.js": "i18n.js", "/app.css": "app.css",
+          "/status": "status.html", "/status.js": "status.js"}
 CSP = ("default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
        "font-src https://fonts.gstatic.com; script-src 'self'; img-src 'self' data: https://cdn.modrinth.com; frame-ancestors 'none'")
 
@@ -149,13 +157,28 @@ class Handler(BaseHTTPRequestHandler):
         u = urllib.parse.urlparse(self.path)
         q = {k: v[0] for k, v in urllib.parse.parse_qs(u.query).items()}
         try:
+            mm = re.match(r"^/map/([\w-]+)(/.*)?$", u.path)
+            if mm and method == "GET":
+                return self.map_proxy(mm.group(1), mm.group(2), u.query)
+            if u.path == "/api/public":
+                return self.reply(200, extras.public_servers())
+            mm = re.match(r"^/api/public/icon/([\w-]+)$", u.path)
+            if mm:
+                s = servers.get(mm.group(1))
+                if not s.get("public") or not extras.has_icon(s):
+                    raise ApiError(404, "Non trovato")
+                with open(extras.icon_path(s), "rb") as f:
+                    return self.reply(200, f.read(), "image/png")
             if method == "GET" and not u.path.startswith("/api/"):
                 return self.static(u.path)
             if method == "POST" and self.headers.get("X-Astral") != "1":
                 raise ApiError(403, "Richiesta non valida")
             if u.path == "/api/login" and method == "POST":
                 b = self.json_body()
-                tok = auth.login(str(b.get("user", "")).strip(), str(b.get("password", "")), self.ip())
+                try:
+                    tok = auth.login(str(b.get("user", "")).strip(), str(b.get("password", "")), self.ip(), b.get("code"))
+                except auth.NeedCode as e:
+                    return self.reply(200, {"need_code": True, "error": str(e) if b.get("code") else ""})
                 secure = "; Secure" if store.config()["behind_proxy"] else ""
                 auth.audit(b.get("user"), "", "login", self.ip())
                 return self.reply(200, {"ok": True}, headers={
@@ -180,6 +203,23 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as e:  # noqa: BLE001
             traceback.print_exc()
             self.reply(500, {"error": "Errore interno: " + str(e)})
+
+    def map_proxy(self, sid, sub, query):
+        s = servers.get(sid)
+        user = self.current_user()
+        if not (user and auth.can(user, sid)) and not (s.get("public") and s.get("public_map")):
+            raise ApiError(401, "Serve il login")
+        if not sub:
+            self.send_response(302)
+            self.send_header("Location", f"/map/{sid}/")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return None
+        if store.DEMO:
+            return self.reply(200, "<!doctype html><meta charset=utf-8><body style='margin:0;display:grid;place-items:center;"
+                                   "height:100vh;background:#1b3b2a;color:#fff;font:16px sans-serif'>Qui compare la mappa 3D di BlueMap",
+                              "text/html")
+        return extras.proxy(self, s, sub.lstrip("/"), query)
 
     def static(self, p):
         if p in STATIC:
@@ -212,11 +252,12 @@ def need_admin(user):
 def server_detail(user, s):
     d = servers.summary(s)
     props = mc.read_props(s["dir"])
-    d.update(perms=auth.perms_of(user, s["id"]), props={k: props.get(k, "") for k in PROPS_EDITABLE},
+    d.update(icon=extras.has_icon(s), paused=bool(s.get("paused")),
+             perms=auth.perms_of(user, s["id"]), props={k: props.get(k, "") for k in PROPS_EDITABLE},
              settings={k: s[k] for k in SETTINGS_KEYS}, dir=s["dir"], user=s["user"],
              jobs=jobs.visible(lambda j: j["server"] == s["id"]), plugins=updates.has_plugins(s),
              jar_updates=updates.can_update_jar(s), pending=updates.pending_summary(s),
-             discord_events=notify.EVENTS)
+             discord_events=notify.EVENTS, health=health.summary(s))
     if "console" in d["perms"] or auth.is_admin(user):
         try:
             d["crash"] = crash.latest_crash(s)
@@ -232,6 +273,22 @@ def route(h, method, path, q, b, user):  # noqa: C901 - un solo posto per tutte 
         if auth.is_admin(user):
             selfupdate.check_soon()
         if method == "POST":
+            if b.get("totp") == "setup":
+                return auth.totp_setup(user)
+            if b.get("totp") == "enable":
+                auth.totp_enable(user, b.get("code"))
+                auth.audit(user, "", "2fa:on")
+                tok = auth.make_token(user)
+                secure = "; Secure" if store.config()["behind_proxy"] else ""
+                h.reply(200, {"ok": True}, headers={
+                    "Set-Cookie": f"astral={tok}; Path=/; Max-Age=2592000; HttpOnly; SameSite=Strict{secure}"})
+                return None
+            if b.get("totp") == "disable":
+                if not auth.verify_hash(b.get("password", ""), auth.users()[user]["hash"]):
+                    raise ApiError(400, "La password non è giusta")
+                auth.totp_disable(user)
+                auth.audit(user, "", "2fa:off")
+                return {"ok": True}
             if b.get("logout_all"):
                 auth.logout_all(user)
             if b.get("new_password"):
@@ -246,12 +303,18 @@ def route(h, method, path, q, b, user):  # noqa: C901 - un solo posto per tutte 
             return {"ok": True}
         c = store.config()
         return {"user": user, "admin": auth.is_admin(user), "title": c["title"], "version": store.VERSION,
+                "totp": bool(auth.users().get(user, {}).get("totp")),
                 "demo": store.DEMO, "update": selfupdate.available() if auth.is_admin(user) else None}
 
     if path == "/api/overview":
         lst = [servers.summary(s) for s in servers.all_servers() if auth.can(user, s["id"])]
         return {"servers": lst, "machine": servers.read_machine() if auth.is_admin(user) else None,
                 "jobs": jobs.visible(lambda j: auth.can(user, j["server"]) if j["server"] else auth.is_admin(user))}
+
+    if path == "/api/events":
+        adm = auth.is_admin(user)
+        return events.since(int(q.get("since", 0) or 0),
+                            lambda e: auth.can(user, e["server"]) if e["server"] else adm)
 
     if path == "/api/jobs":
         return {"jobs": jobs.visible(lambda j: auth.can(user, j["server"]) if j["server"] else auth.is_admin(user))}
@@ -300,7 +363,10 @@ def route(h, method, path, q, b, user):  # noqa: C901 - un solo posto per tutte 
         need_admin(user)
         if method == "POST":
             name = str(b.get("name", "")).strip()
-            if b.get("delete"):
+            if b.get("reset_totp"):
+                auth.totp_disable(name)
+                auth.audit(user, "", "2fa:reset", name)
+            elif b.get("delete"):
                 if name == user:
                     raise ValueError("Non puoi eliminare te stesso")
                 auth.delete_user(name)
@@ -311,6 +377,29 @@ def route(h, method, path, q, b, user):  # noqa: C901 - un solo posto per tutte 
                 auth.audit(user, "", "user:save", name)
         return {"users": auth.public_users(), "perms": auth.PERM_LABELS,
                 "servers": [{"id": s["id"], "name": s["name"]} for s in servers.all_servers()]}
+
+    if path == "/api/offsite":
+        need_admin(user)
+        if method == "POST":
+            a = b.get("action")
+            if a == "install":
+                j = jobs.start("offsite", "", user, offsite.install_rclone, "Installo rclone")
+                return {"job": j["id"]}
+            if a == "configure":
+                offsite.configure(b)
+                auth.audit(user, "", "offsite:configure", b.get("type"))
+            elif a == "test":
+                offsite.test()
+            elif a == "disable":
+                offsite.disable()
+                auth.audit(user, "", "offsite:disable")
+            elif a == "keep":
+                c = offsite.settings()
+                c["keep"] = max(1, min(365, int(b.get("keep") or 14)))
+                offsite.save_settings(c)
+            else:
+                raise ValueError("Azione sconosciuta")
+        return {"settings": offsite.settings(), "types": offsite.TYPES, "rclone": bool(offsite.rclone() or store.DEMO)}
 
     if path == "/api/audit":
         need_admin(user)
@@ -377,13 +466,39 @@ def route(h, method, path, q, b, user):  # noqa: C901 - un solo posto per tutte 
             n, a = str(b.get("name", "")), b.get("action")
             if not PLAYER_RE.match(n) or a not in PLAYER_CMDS:
                 raise ValueError("Nome giocatore o azione non validi")
-            out = servers.capture(s, PLAYER_CMDS[a].format(n=n), 1.2, user)
+            if servers.st(sid)["active"] != "active":
+                if a not in world.LISTS:
+                    raise ValueError("Il server è spento: questa azione funziona solo quando è acceso")
+                out = world.edit_list(s, a, n)
+            else:
+                out = servers.capture(s, PLAYER_CMDS[a].format(n=n), 1.2, user)
             auth.audit(user, sid, "player:" + a, n)
             return {"ok": True, "out": out or "Fatto"}
+        known = world.known_players(s)
         return {"online": servers.online_players(s), "ops": mc.read_names(s["dir"], "ops.json"),
                 "whitelist": mc.read_names(s["dir"], "whitelist.json"),
                 "banned": mc.read_names(s["dir"], "banned-players.json"),
+                "running": servers.st(sid)["active"] == "active", "offline_mode": not world.online_mode(s),
+                "known": known[:200]}
+
+    if sub == "/chat":
+        need(user, sid, "players")
+        if method == "POST":
+            text = str(b.get("text", "")).replace("\n", " ").strip()[:240]
+            if not text:
+                raise ValueError("Scrivi un messaggio")
+            if servers.st(sid)["active"] != "active":
+                raise ValueError("Il server è spento")
+            servers.RUNNER.send(s, world.tellraw(user, text))
+            servers.console_note(s, f"[{__import__('time').strftime('%H:%M:%S')}] [Astral Panel/CHAT]: <{user}> {text}")
+            auth.audit(user, sid, "chat", text[:80])
+            return {"ok": True}
+        r = servers.console_read(s, int(q.get("offset", -1)))
+        return {"offset": r["offset"], "reset": r["reset"], "messages": world.parse_chat(r["text"]),
                 "running": servers.st(sid)["active"] == "active"}
+
+    if sub == "/stats":
+        return {"boards": world.leaderboards(s), "players": len(world.known_players(s))}
 
     if sub.startswith("/files"):
         need(user, sid, "files")
@@ -424,6 +539,14 @@ def route(h, method, path, q, b, user):  # noqa: C901 - un solo posto per tutte 
     if sub.startswith("/backups"):
         need(user, sid, "backups")
         op = sub[len("/backups"):]
+        if op == "/remote":
+            return {"backups": offsite.remote_list(sid), "enabled": offsite.settings()["enabled"]}
+        if op == "/fetch" and method == "POST":
+            name = str(b.get("name", ""))
+            j = jobs.start("backup", sid, user, lambda jb: offsite.download(jb, sid, name, backups.folder(sid)),
+                           "Riporto il backup " + name[:30])
+            auth.audit(user, sid, "backup:fetch", name)
+            return {"job": j["id"]}
         if op == "/download":
             p = backups.path_of(sid, q.get("name", ""))
             h.send_file(p, s["name"] + "_" + os.path.basename(p))
@@ -444,7 +567,7 @@ def route(h, method, path, q, b, user):  # noqa: C901 - un solo posto per tutte 
             if op == "/delete":
                 os.remove(backups.path_of(sid, str(b.get("name", ""))))
                 auth.audit(user, sid, "backup:delete", b.get("name"))
-        return {"backups": backups.listing(sid), "keep": s["backups_keep"]}
+        return {"backups": backups.listing(sid), "keep": s["backups_keep"], "offsite": offsite.settings()["enabled"]}
 
     if sub.startswith("/tasks"):
         need(user, sid, "schedules")
@@ -475,6 +598,9 @@ def route(h, method, path, q, b, user):  # noqa: C901 - un solo posto per tutte 
         new["discord_webhook"] = str(new["discord_webhook"] or "").strip()
         new["discord_events"] = [e for e in (new["discord_events"] or []) if e in notify.EVENTS]
         new["name"] = str(new["name"]).strip()[:40] or s["name"]
+        new["public"], new["public_stats"], new["public_map"] = bool(new["public"]), bool(new["public_stats"]), bool(new["public_map"])
+        new["public_address"] = re.sub(r"[^\w.:-]", "", str(new["public_address"] or ""))[:100]
+        new["pause_idle"] = max(0, min(1440, int(new["pause_idle"] or 0)))
         if new["port"] in servers.used_ports(exclude=sid):
             raise ValueError("Questa porta è già usata da un altro server")
         servers.validate(new)
@@ -560,6 +686,46 @@ def route(h, method, path, q, b, user):  # noqa: C901 - un solo posto per tutte 
             servers.update(sid, crash_dismissed=int(__import__("time").time()))
             return {"ok": True}
         return crash.analyze(s, servers.st(sid).get("result", ""))
+
+    if sub == "/icon":
+        if method == "POST":
+            need(user, sid, "settings")
+            if b.get("remove"):
+                extras.remove_icon(s)
+            else:
+                extras.save_icon(s, b.get("png", ""))
+            auth.audit(user, sid, "icon")
+            return {"ok": True, "note": "La nuova icona compare dopo un riavvio del server"}
+        if not extras.has_icon(s):
+            raise ApiError(404, "Nessuna icona")
+        with open(extras.icon_path(s), "rb") as f:
+            h.reply(200, f.read(), "image/png")
+        return None
+
+    if sub == "/map":
+        if method == "POST":
+            need(user, sid, "files")
+            a = b.get("action")
+            if a == "install":
+                if jobs.busy(sid, {"update"}):
+                    raise ValueError("C'è già un aggiornamento in corso")
+                j = jobs.start("update", sid, user, lambda jb: updates.install(jb, sid, "bluemap"), "Installo BlueMap")
+                auth.audit(user, sid, "map:install")
+                return {"job": j["id"]}
+            if a == "accept":
+                extras.map_accept(s)
+                auth.audit(user, sid, "map:accept")
+                return {"ok": True}
+            raise ValueError("Azione sconosciuta")
+        return dict(extras.map_info(s), plugins=updates.has_plugins(s))
+
+    if sub == "/clone" and method == "POST":
+        need_admin(user)
+        if jobs.busy(sid, {"restore", "clone"}):
+            raise ValueError("C'è già una copia o un ripristino in corso")
+        j = jobs.start("clone", sid, user, lambda jb: clone.clone(jb, sid, user), "Copia di prova di " + s["name"])
+        auth.audit(user, sid, "server:clone")
+        return {"job": j["id"]}
 
     if sub == "/discord-test" and method == "POST":
         need(user, sid, "settings")
