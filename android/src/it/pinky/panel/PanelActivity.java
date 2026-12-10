@@ -206,7 +206,7 @@ public class PanelActivity extends Activity {
 
         @JavascriptInterface
         public String version() {
-            return "4";
+            return "5";
         }
 
         @JavascriptInterface

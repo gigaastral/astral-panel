@@ -3,6 +3,9 @@ import hashlib
 import json
 import os
 import re
+import shutil
+import subprocess
+import threading
 import time
 import urllib.request
 import uuid
@@ -10,9 +13,11 @@ import uuid
 import store
 
 RELEASES = "https://api.github.com/repos/gigaastral/astral-panel/releases/latest"
-INSTALL = "curl -fsSL https://raw.githubusercontent.com/gigaastral/astral-panel/main/install.sh | sudo bash"
+INSTALL_URL = "https://raw.githubusercontent.com/gigaastral/astral-panel/main/install.sh"
+INSTALL = f"curl -fsSL {INSTALL_URL} | sudo bash"
 CHECK_EVERY = 6 * 3600
-LATEST = {"version": None, "url": "", "checked": 0}
+LATEST = {"version": None, "url": "", "apk": "", "checked": 0}
+RUN = {"state": "idle", "started": 0, "target": None}   # aggiornamento in loco: idle / running / error
 _TOLD = set()       # (server, giocatore) già avvisati da quando il server si è acceso
 
 
@@ -24,19 +29,23 @@ def _num(v):
 def check():
     fake = os.environ.get("ASTRAL_TEST_LATEST") if store.DEMO else None   # per provare l'avviso nella demo
     if fake:
-        LATEST.update(version=fake, url="https://github.com/gigaastral/astral-panel/releases", checked=time.time())
+        LATEST.update(version=fake, url="https://github.com/gigaastral/astral-panel/releases",
+                      apk="https://github.com/gigaastral/astral-panel/releases/latest/download/AstralPanel.apk",
+                      checked=time.time())
         return
     req = urllib.request.Request(RELEASES, headers={"User-Agent": store.USER_AGENT, "Accept": "application/vnd.github+json"})
     with urllib.request.urlopen(req, timeout=20) as r:
         d = json.loads(r.read().decode())
-    LATEST.update(version=str(d["tag_name"]).lstrip("v"), url=d.get("html_url", ""), checked=time.time())
+    apk = next((a["browser_download_url"] for a in d.get("assets", []) if a.get("name", "").endswith(".apk")), "")
+    LATEST.update(version=str(d["tag_name"]).lstrip("v"), url=d.get("html_url", ""), apk=apk, checked=time.time())
 
 
 def available():
     """La nuova versione, se ce n'è una più nuova di quella installata."""
     v = LATEST["version"]
     if v and _num(v) > _num(store.VERSION):
-        return {"version": v, "current": store.VERSION, "url": LATEST["url"], "command": INSTALL}
+        return {"version": v, "current": store.VERSION, "url": LATEST["url"], "apk": LATEST["apk"],
+                "command": INSTALL, "can_install": can_install(), "running": RUN["state"] == "running"}
     return None
 
 
@@ -80,7 +89,7 @@ def tell_ops(s, x, names):
             continue
         _TOLD.add(key)
         text = (f"[Astral Panel] È uscita la versione {up['version']} del pannello (hai la {up['current']}). "
-                "Aggiornalo rilanciando l'installer: trovi il comando nel pannello.")
+                "Aggiornalo dal pannello con il tasto «Aggiorna ora».")
         try:
             servers.send(s, "tellraw " + n + " " + json.dumps({"text": text, "color": "gold"}, ensure_ascii=False))
         except Exception:  # noqa: BLE001
@@ -95,4 +104,58 @@ def console_notice(s):
     if up:
         import servers
         servers.console_note(s, f"[Astral Panel] È disponibile la versione {up['version']} del pannello "
-                                f"(installata: {up['current']}). Per aggiornare: {INSTALL}")
+                                f"(installata: {up['current']}). Aggiornala dal pannello con «Aggiorna ora», oppure: {INSTALL}")
+
+
+# ---------- aggiornamento in loco (tasto «Aggiorna ora») ----------
+def log_path():
+    return store.path("panel-update.log")
+
+
+def can_install():
+    """Il pannello gira come root con systemd: può lanciare l'installer da solo."""
+    if store.DEMO:
+        return True
+    return os.name == "posix" and os.geteuid() == 0 and bool(shutil.which("systemd-run")) and bool(shutil.which("curl"))
+
+
+def start_install():
+    """Lancia l'installer in un'unità systemd separata, così sopravvive al riavvio del pannello.
+    I server Minecraft restano accesi: l'installer in modalità aggiornamento non li tocca."""
+    if RUN["state"] == "running" and time.time() - RUN["started"] < 900:
+        return
+    up = available()
+    if not up:
+        raise ValueError("Il pannello è già aggiornato")
+    if not can_install():
+        raise ValueError("Questo pannello non può aggiornarsi da solo: lancia il comando a mano")
+    RUN.update(state="running", started=time.time(), target=up["version"])
+    with open(log_path(), "w", encoding="utf-8") as f:
+        f.write(f"Aggiornamento alla v{up['version']} avviato\n")
+    if store.DEMO:
+        def fake():
+            time.sleep(4)
+            store.VERSION = up["version"]
+            RUN.update(state="idle")
+        threading.Thread(target=fake, daemon=True).start()
+        return
+    script = (f"set -o pipefail; curl -fsSL {INSTALL_URL} | ASTRAL_DATA={store.DATA} bash "
+              f">> {log_path()} 2>&1 || echo 'ERRORE: aggiornamento non riuscito' >> {log_path()}")
+    r = subprocess.run(["systemd-run", f"--unit=astral-panel-update-{int(time.time())}", "--collect",
+                        "--setenv=DEBIAN_FRONTEND=noninteractive", "/bin/bash", "-c", script],
+                       capture_output=True, text=True, timeout=30)
+    if r.returncode != 0:
+        RUN.update(state="error")
+        raise ValueError("Non sono riuscito ad avviare l'aggiornamento: " + (r.stderr or r.stdout).strip()[:200])
+
+
+def install_status():
+    try:
+        with open(log_path(), encoding="utf-8", errors="replace") as f:
+            tail = f.read()[-3000:]
+    except OSError:
+        tail = ""
+    state = RUN["state"]
+    if "ERRORE: aggiornamento non riuscito" in tail:
+        state = "error"
+    return {"state": state, "version": store.VERSION, "target": RUN["target"], "log": tail}

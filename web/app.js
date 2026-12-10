@@ -117,12 +117,36 @@ async function boot(){
 function copyText(t){if(navigator.clipboard&&window.isSecureContext)return navigator.clipboard.writeText(t);
   const a=document.createElement('textarea');a.value=t;a.style.position='fixed';a.style.opacity='0';document.body.appendChild(a);a.select();
   try{document.execCommand('copy')}finally{a.remove()}return Promise.resolve()}
+function appOld(u){try{return window.AstralApp&&u.apk&&+window.AstralApp.version()<+u.version}catch{return false}}
 function showUpdate(){const u=A.me.update;A.updShown=Date.now();
-  sheet(`<h3>${esc(T('È uscito Astral Panel v{0}',u.version))}</h3><p>${T('Hai la v{0}. Per aggiornare, sulla macchina del pannello lancia:',esc(u.current))}</p>
-    <code class="cline" id="ucmd">${esc(u.command)}</code><p class="meta">${T('Server, mondi e impostazioni restano come sono.')}</p>
-    <div style="display:grid;gap:10px"><button class="btn pri" id="ucp">${T('Copia il comando')}</button>
+  if(u.running)return panelUpdating(u);
+  sheet(`<h3>${esc(T('È uscito Astral Panel v{0}',u.version))}</h3><p>${T('Hai la v{0}.',esc(u.current))} ${T('Server, mondi e impostazioni restano come sono.')}</p>
+    ${u.can_install?`<p class="meta">${T('«Aggiorna ora» installa la nuova versione direttamente sul server. I server Minecraft restano accesi, il pannello si riavvia in pochi secondi.')}</p>`
+      :`<p>${T('Per aggiornare, sulla macchina del pannello lancia:')}</p><code class="cline">${esc(u.command)}</code>`}
+    ${appOld(u)?`<p class="meta">${T('C\'è anche una nuova versione dell\'app Android.')}</p>`:''}
+    <div style="display:grid;gap:10px">
+    ${u.can_install?`<button class="btn pri" id="uin">${I.up} ${T('Aggiorna ora')}</button>`:`<button class="btn pri" id="ucp">${T('Copia il comando')}</button>`}
+    ${appOld(u)?`<a class="btn" href="${esc(u.apk)}" target="_blank" rel="noopener">${T('Scarica la nuova app')}</a>`:''}
+    ${u.can_install?`<button class="btn" id="ucp">${T('Copia il comando')}</button>`:''}
     ${u.url?`<a class="btn" href="${esc(u.url)}" target="_blank" rel="noopener">${T('Cosa c\'è di nuovo')}</a>`:''}<button class="btn" data-close>${T('Più tardi')}</button></div>`,
-    el=>el.querySelector('#ucp').onclick=()=>copyText(u.command).then(()=>toast(T('Comando copiato')),()=>toast(T('Copialo a mano'))))}
+    el=>{el.querySelector('#ucp').onclick=()=>copyText(u.command).then(()=>toast(T('Comando copiato')),()=>toast(T('Copialo a mano')));
+      const b=el.querySelector('#uin');b&&(b.onclick=()=>{b.disabled=true;api('/api/panel/update',{}).then(()=>panelUpdating(u)).catch(e=>{b.disabled=false;toast(e.message)})})})}
+function panelUpdating(u){
+  sheet(`<h3>${esc(T('Aggiorno Astral Panel alla v{0}…',u.version))}</h3><p>${T('Ci vuole circa un minuto. Il pannello si riavvia da solo: non chiudere questa pagina.')}</p>
+    <div class="bar"><b id="upbar" style="width:8%"></b></div><p class="meta" id="upmsg">${T('Scarico la nuova versione…')}</p>`);
+  const t0=Date.now();let seenDown=false;
+  const tick=async()=>{
+    if(!$('#upbar'))return;
+    $('#upbar').style.width=Math.min(95,8+(Date.now()-t0)/1500)+'%';
+    try{const st=await api('/api/panel/update');
+      if(+st.version>=+u.version){$('#upbar').style.width='100%';$('#upmsg').textContent=T('Fatto! Ricarico il pannello…');
+        if(appOld(u))toast(T('Ricordati di scaricare anche la nuova app'));setTimeout(()=>location.reload(),1500);return}
+      if(st.state==='error'){$('#upmsg').innerHTML=T('Aggiornamento non riuscito. Ultime righe:')+`<code class="cline">${esc(st.log.split('\n').slice(-8).join('\n'))}</code>`;return}
+      if(seenDown)$('#upmsg').textContent=T('Il pannello è ripartito, controllo la versione…');
+    }catch{seenDown=true;$('#upmsg').textContent=T('Il pannello si sta riavviando…')}
+    if(Date.now()-t0>300000){$('#upmsg').textContent=T('Ci sta mettendo troppo: ricarica la pagina tra poco, o lancia il comando a mano.');return}
+    setTimeout(tick,2000)};
+  setTimeout(tick,2000)}
 const updateBanner=()=>A.me&&A.me.update?`<button class="card upd" id="updb">${I.up}<span><b>${esc(T('È uscito Astral Panel v{0}',A.me.update.version))}</b><span class="sub">${T('Tocca per vedere come aggiornare')}</span></span></button>`:'';
 
 /* ---------- router ---------- */

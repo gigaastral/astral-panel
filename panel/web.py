@@ -314,6 +314,17 @@ def route(h, method, path, q, b, user):  # noqa: C901 - un solo posto per tutte 
         need_admin(user)
         return {"entries": auth.audit_tail()}
 
+    if path == "/api/panel/update":
+        need_admin(user)
+        if method == "POST":
+            try:
+                selfupdate.start_install()
+            except ValueError as e:
+                raise ApiError(400, str(e))
+            auth.audit(user, "", "Aggiornamento del pannello", "v" + str(selfupdate.RUN["target"]))
+            return {"ok": True}
+        return selfupdate.install_status()
+
     if path == "/api/panel":
         need_admin(user)
         c = store.config()
