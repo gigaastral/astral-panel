@@ -109,12 +109,67 @@ def javas():
 
 def pick_java(major):
     js = javas()
-    ok = [j for j in js if j["major"] >= major]
+    # Minecraft fino alla 1.16 vuole proprio Java 8: con le Java nuove (soprattutto Forge) non parte
+    ok = [j for j in js if (j["major"] == 8 if major <= 8 else j["major"] >= major)]
     return min(ok, key=lambda j: j["major"])["path"] if ok else None
+
+
+def _has_java(major):
+    return any(j["major"] == major for j in javas())
+
+
+def install_temurin(job, major):
+    """Java di Eclipse Temurin (adoptium.net) in /usr/lib/jvm: per le versioni che il sistema non ha più (es. Java 8 su Debian 12)."""
+    import platform
+    import tarfile
+    arch = {"x86_64": "x64", "amd64": "x64", "aarch64": "aarch64", "arm64": "aarch64"}.get(platform.machine().lower())
+    if not arch:
+        raise RuntimeError(f"Java {major}: architettura {platform.machine()} non supportata")
+    job.step(40, f"Scarico Java {major} (Eclipse Temurin)…")
+    url = f"https://api.adoptium.net/v3/binary/latest/{major}/ga/linux/{arch}/jre/hotspot/normal/eclipse"
+    dest = f"/usr/lib/jvm/temurin-{major}-jre"
+    tmp = f"/tmp/astral-temurin-{major}.tar.gz"
+    req = urllib.request.Request(url, headers={"User-Agent": "AstralPanel"})
+    with urllib.request.urlopen(req, timeout=120) as r, open(tmp, "wb") as f:
+        shutil.copyfileobj(r, f)
+    job.step(75, f"Installo Java {major}…")
+    work = dest + ".new"
+    shutil.rmtree(work, ignore_errors=True)
+    os.makedirs(work)
+    with tarfile.open(tmp) as t:
+        for m in t.getmembers():  # niente percorsi fuori dalla cartella
+            if m.name.startswith("/") or ".." in m.name.split("/") or m.issym() and (m.linkname.startswith("/") or ".." in m.linkname.split("/")):
+                raise RuntimeError("Archivio di Java non valido")
+        t.extractall(work)
+    os.remove(tmp)
+    top = [d for d in os.listdir(work) if os.path.isdir(os.path.join(work, d))]
+    if len(top) != 1:
+        raise RuntimeError("Archivio di Java non valido")
+    shutil.rmtree(dest, ignore_errors=True)
+    os.rename(os.path.join(work, top[0]), dest)
+    shutil.rmtree(work, ignore_errors=True)
+    os.chmod(dest, 0o755)
 
 
 def install_java(job, major):
     job.step(10, f"Installo Java {major}…")
+    try:
+        _install_java_pkg(job, major)
+    except Exception as e:  # noqa: BLE001
+        err = e
+    else:
+        err = None
+    if not _has_java(major):
+        try:
+            install_temurin(job, major)
+        except Exception as e2:  # noqa: BLE001
+            raise RuntimeError(f"Java {major} non installato: {err or ''} {e2}".strip()) from e2
+        if not _has_java(major):
+            raise RuntimeError(f"Java {major} non installato: {err or 'versione non trovata dopo l installazione'}")
+    job.step(100, f"Java {major} installato")
+
+
+def _install_java_pkg(job, major):
     if shutil.which("pacman") and not shutil.which("apt-get"):
         # Arch ha jre8/11/17/21-openjdk-headless; l'ultima versione si chiama jre-openjdk-headless
         for pkg in (f"jre{major}-openjdk-headless", "jre-openjdk-headless"):
@@ -122,19 +177,17 @@ def install_java(job, major):
             if r.returncode:  # database dei pacchetti vecchio: aggiorna e riprova
                 r = subprocess.run(["pacman", "-Syu", "--needed", "--noconfirm", pkg],
                                    capture_output=True, text=True, timeout=1800)
-            if not r.returncode and pick_java(major):
+            if not r.returncode and _has_java(major):
                 break
         if r.returncode:
-            raise RuntimeError(f"Java {major} non disponibile con pacman su questo sistema: {(r.stderr or r.stdout).strip()[-200:]}")
-        job.step(100, f"Java {major} installato")
+            raise RuntimeError(f"pacman: {(r.stderr or r.stdout).strip()[-200:]}")
         return
     env = dict(os.environ, DEBIAN_FRONTEND="noninteractive")
     subprocess.run(["apt-get", "update", "-qq"], capture_output=True, timeout=600, env=env)
     r = subprocess.run(["apt-get", "install", "-y", "-qq", f"openjdk-{major}-jre-headless"],
                        capture_output=True, text=True, timeout=1200, env=env)
     if r.returncode:
-        raise RuntimeError(f"Java {major} non disponibile con apt su questo sistema: {r.stderr.strip()[-200:]}")
-    job.step(100, f"Java {major} installato")
+        raise RuntimeError(f"apt: {r.stderr.strip()[-200:]}")
 
 
 def download(url, dest, job, p0=5, p1=85):

@@ -352,6 +352,7 @@ Object.assign(EN,{
   "{0} ti ha invitato su: {1}":"{0} invited you to: {1}",
   "È ripartito tutto?":"Did everything come back up?"
 });
+Object.assign(EN,{"Minecraft 26.x vuole Java 25, dalla 1.20.5 alla 1.21.x Java 21, dalla 1.18 alla 1.20.4 Java 17, fino alla 1.16.5 (es. 1.12.2) Java 8. Java 11 serve solo a qualche modpack vecchio.":"Minecraft 26.x needs Java 25, 1.20.5 to 1.21.x Java 21, 1.18 to 1.20.4 Java 17, up to 1.16.5 (e.g. 1.12.2) Java 8. Java 11 is only for some old modpacks."});
 const DICTS={en:EN};
 
 function T(s,...a){let r=s;const d=DICTS[lang];

@@ -831,7 +831,7 @@ function admin(v,tab){
     return load()}
   if(tab==='java'){const load=()=>api('/api/java').then(r=>{
       v.innerHTML=top+`<div id="jobs"></div><div class="card"><h2>${T('Java installati')}</h2>${r.javas.length?r.javas.map(j=>`<div class="list-row">${I.box}<span class="grow"><b>Java ${j.major}</b><span class="sub">${esc(j.path)}</span></span></div>`).join(''):`<div class="empty">${T('Nessuno trovato')}</div>`}</div>
-        <div class="card"><h2>${T('Installa')}</h2><p class="meta" style="margin-top:0">${T('Minecraft 26.x vuole Java 25, dalla 1.20.5 alla 1.21.x Java 21, dalla 1.18 alla 1.20.4 Java 17.')}</p><div class="row3">${[17,21,25].map(m=>`<button class="btn" data-j="${m}">Java ${m}</button>`).join('')}</div></div>`;
+        <div class="card"><h2>${T('Installa')}</h2><p class="meta" style="margin-top:0">${T('Minecraft 26.x vuole Java 25, dalla 1.20.5 alla 1.21.x Java 21, dalla 1.18 alla 1.20.4 Java 17, fino alla 1.16.5 (es. 1.12.2) Java 8. Java 11 serve solo a qualche modpack vecchio.')}</p><div class="row3">${[8,11,17,21,25].map(m=>`<button class="btn" data-j="${m}">Java ${m}</button>`).join('')}</div></div>`;
       $$('[data-j]',v).forEach(b=>b.onclick=()=>act('/api/java',{major:+b.dataset.j},T('Installazione avviata')).then(r=>waitJob(r.job,load)))});
     every(()=>api('/api/jobs').then(r=>{const j=$('#jobs');j&&(j.innerHTML=jobsCard(r.jobs.filter(x=>x.kind==='java')))}),2000);return load()}
   if(tab==='offsite')return offsiteView(v,top);
