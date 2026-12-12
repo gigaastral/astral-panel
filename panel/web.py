@@ -65,6 +65,10 @@ ICON_COL = {"P": (255, 72, 64), "p": (255, 158, 150), "D": (148, 66, 62), "d": (
 _ICONS = {}
 
 
+DEMO_JAVAS = [{"major": 21, "path": "/usr/lib/jvm/java-21-openjdk-amd64/bin/java", "used": ["Survival"]},
+              {"major": 17, "path": "/usr/lib/jvm/java-17-openjdk-amd64/bin/java", "used": []},
+              {"major": 8, "path": "/usr/lib/jvm/java-8-openjdk/jre/bin/java", "used": []}]
+
 def icon_png(size):
     if size not in _ICONS:
         raw = b"".join(b"\x00" + b"".join(bytes(ICON_COL[ICON_ROWS[y * 16 // size][x * 16 // size]])
@@ -376,6 +380,20 @@ def route(h, method, path, q, b, user):  # noqa: C901 - un solo posto per tutte 
 
     if path == "/api/java":
         need_admin(user)
+        if method == "POST" and b.get("remove"):
+            p = str(b["remove"])
+            if store.DEMO:
+                j = jobs.start("java", "", user, lambda jb: jb.step(100, "Java disinstallato (demo)"), "Disinstallo Java")
+                DEMO_JAVAS[:] = [x for x in DEMO_JAVAS if x["path"] != p]
+            else:
+                if p not in [x["path"] for x in create.javas()]:
+                    raise ValueError("Questa Java non è tra quelle installate")
+                users = create.java_users(p)
+                if users:
+                    raise ValueError("La usano: " + ", ".join(users) + ". Cambia la Java nelle loro impostazioni prima di toglierla.")
+                j = jobs.start("java", "", user, lambda jb: create.remove_java(jb, p), "Disinstallo Java")
+            auth.audit(user, "", "java:remove", p)
+            return {"job": j["id"]}
         if method == "POST":
             major = int(b.get("major", 21))
             if major not in (8, 11, 17, 21, 25):
@@ -384,9 +402,8 @@ def route(h, method, path, q, b, user):  # noqa: C901 - un solo posto per tutte 
             auth.audit(user, "", "java:install", major)
             return {"job": j["id"]}
         if store.DEMO:
-            return {"javas": [{"major": 21, "path": "/usr/lib/jvm/java-21-openjdk-amd64/bin/java"},
-                              {"major": 17, "path": "/usr/lib/jvm/java-17-openjdk-amd64/bin/java"}]}
-        return {"javas": create.javas()}
+            return {"javas": [dict(x) for x in DEMO_JAVAS]}
+        return {"javas": [dict(x, used=create.java_users(x["path"])) for x in create.javas()]}
 
     if path == "/api/servers" and method == "POST":
         need_admin(user)

@@ -114,6 +114,62 @@ def pick_java(major):
     return min(ok, key=lambda j: j["major"])["path"] if ok else None
 
 
+def _java_home(path):
+    """Cartella di una Java: /usr/lib/jvm/java-17-openjdk/bin/java -> /usr/lib/jvm/java-17-openjdk"""
+    home = os.path.dirname(os.path.dirname(os.path.realpath(path)))
+    return home[:-4] if home.endswith("/jre") else home  # Java 8: .../jre/bin/java
+
+
+def java_users(path):
+    """Nomi dei server che usano questa Java (anche chi ha «java» e la prende dal sistema)."""
+    home = _java_home(path)
+    out = []
+    for s in servers.all_servers():
+        j = s.get("java") or "java"
+        j = shutil.which(j) or j
+        try:
+            if _java_home(j) == home:
+                out.append(s["name"])
+        except OSError:
+            pass
+    return out
+
+
+def remove_java(job, path):
+    known = {j["path"]: j["major"] for j in javas()}
+    if path not in known:
+        raise ValueError("Questa Java non è tra quelle installate")
+    major, home = known[path], _java_home(path)
+    parent = os.path.dirname(home)
+    if parent not in ("/usr/lib/jvm", "/opt/java") or not os.path.basename(home):
+        raise ValueError("Questa Java non è in una cartella che il pannello può togliere")
+    users = java_users(path)
+    if users:
+        raise ValueError(f"Java {major} la usano: {', '.join(users)}. Cambia la Java nelle loro impostazioni prima di toglierla.")
+    job.step(20, f"Disinstallo Java {major}…")
+    pkg = None
+    if shutil.which("pacman"):
+        r = subprocess.run(["pacman", "-Qqo", path], capture_output=True, text=True, timeout=60)
+        if not r.returncode and r.stdout.strip():
+            pkg = r.stdout.split()[0]
+            r = subprocess.run(["pacman", "-Rs", "--noconfirm", pkg], capture_output=True, text=True, timeout=600)
+            if r.returncode:
+                raise RuntimeError(f"pacman non può togliere {pkg}: {(r.stderr or r.stdout).strip()[-250:]}")
+    elif shutil.which("dpkg"):
+        r = subprocess.run(["dpkg", "-S", os.path.realpath(path)], capture_output=True, text=True, timeout=60)
+        if not r.returncode and ":" in r.stdout:
+            pkg = r.stdout.split(":")[0].strip()
+            env = dict(os.environ, DEBIAN_FRONTEND="noninteractive")
+            r = subprocess.run(["apt-get", "remove", "-y", "-qq", pkg], capture_output=True, text=True, timeout=600, env=env)
+            if r.returncode:
+                raise RuntimeError(f"apt non può togliere {pkg}: {r.stderr.strip()[-250:]}")
+    if not pkg:  # installata a mano o da Temurin: tolgo la sua cartella
+        shutil.rmtree(home)
+    if os.path.exists(os.path.realpath(path)):
+        raise RuntimeError(f"Java {major} è ancora presente in {home}")
+    job.step(100, f"Java {major} disinstallato")
+
+
 def _has_java(major):
     return any(j["major"] == major for j in javas())
 

@@ -830,8 +830,12 @@ function admin(v,tab){
       $('#unew').onclick=()=>editUser(null,r,load);$$('[data-u]',v).forEach(b=>b.onclick=()=>editUser(r.users.find(u=>u.name===b.dataset.u),r,load))});
     return load()}
   if(tab==='java'){const load=()=>api('/api/java').then(r=>{
-      v.innerHTML=top+`<div id="jobs"></div><div class="card"><h2>${T('Java installati')}</h2>${r.javas.length?r.javas.map(j=>`<div class="list-row">${I.box}<span class="grow"><b>Java ${j.major}</b><span class="sub">${esc(j.path)}</span></span></div>`).join(''):`<div class="empty">${T('Nessuno trovato')}</div>`}</div>
+      v.innerHTML=top+`<div id="jobs"></div><div class="card"><h2>${T('Java installati')}</h2>${r.javas.length?r.javas.map((j,i)=>`<div class="list-row">${I.box}<span class="grow"><b>Java ${j.major}</b><span class="sub">${esc(j.path)}</span>${j.used&&j.used.length?`<span class="sub">${T('Usata da: {0}',esc(j.used.join(', ')))}</span>`:''}</span><button class="btn sm${j.used&&j.used.length?'':' bad'}" data-jx="${i}">${T('Disinstalla')}</button></div>`).join(''):`<div class="empty">${T('Nessuno trovato')}</div>`}</div>
         <div class="card"><h2>${T('Installa')}</h2><p class="meta" style="margin-top:0">${T('Minecraft 26.x vuole Java 25, dalla 1.20.5 alla 1.21.x Java 21, dalla 1.18 alla 1.20.4 Java 17, fino alla 1.16.5 (es. 1.12.2) Java 8. Java 11 serve solo a qualche modpack vecchio.')}</p><div class="row3">${[8,11,17,21,25].map(m=>`<button class="btn" data-j="${m}">Java ${m}</button>`).join('')}</div></div>`;
+      $$('[data-jx]',v).forEach(b=>b.onclick=()=>{const j=r.javas[+b.dataset.jx];
+        if(j.used&&j.used.length)return toast(T('Java {0} la usano: {1}. Cambia la Java nelle loro impostazioni prima di toglierla.',j.major,j.used.join(', ')),'bad');
+        confirm2(T('Disinstallare Java {0}?',j.major),T("I server che la usavano non partiranno più finché non scegli un'altra Java. Puoi reinstallarla quando vuoi."),T('Disinstalla'),'bad',
+          ()=>act('/api/java',{remove:j.path},T('Disinstallazione avviata')).then(r=>waitJob(r.job,load)))});
       $$('[data-j]',v).forEach(b=>b.onclick=()=>act('/api/java',{major:+b.dataset.j},T('Installazione avviata')).then(r=>waitJob(r.job,load)))});
     every(()=>api('/api/jobs').then(r=>{const j=$('#jobs');j&&(j.innerHTML=jobsCard(r.jobs.filter(x=>x.kind==='java')))}),2000);return load()}
   if(tab==='offsite')return offsiteView(v,top);
