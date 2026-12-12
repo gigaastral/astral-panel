@@ -396,7 +396,7 @@ def route(h, method, path, q, b, user):  # noqa: C901 - un solo posto per tutte 
             return {"job": j["id"]}
         if method == "POST":
             major = int(b.get("major", 21))
-            if major not in (8, 11, 17, 21, 25):
+            if major not in (8, 11, 16, 17, 21, 25):
                 raise ValueError("Versione di Java non supportata")
             j = jobs.start("java", "", user, lambda jb: create.install_java(jb, major), f"Installo Java {major}")
             auth.audit(user, "", "java:install", major)

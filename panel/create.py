@@ -6,6 +6,7 @@ import re
 import shutil
 import subprocess
 import time
+import urllib.error
 import urllib.request
 
 import mc
@@ -87,7 +88,8 @@ def java_needed(v):
         return int(get_json(meta["url"])["javaVersion"]["majorVersion"])
     except Exception:  # noqa: BLE001
         k = _vkey(v)
-        return 25 if k[:1] and k[0] >= 26 else 21 if k[:2] >= [1, 20] else 17 if k[:2] >= [1, 17] else 8
+        return (25 if k[:1] and k[0] >= 26 else 21 if k[:3] >= [1, 20, 5] else 17 if k[:2] >= [1, 18]
+                else 16 if k[:2] >= [1, 17] else 8)
 
 
 def javas():
@@ -110,6 +112,9 @@ def javas():
 def pick_java(major):
     js = javas()
     # Minecraft fino alla 1.16 vuole proprio Java 8: con le Java nuove (soprattutto Forge) non parte
+    exact = [j for j in js if j["major"] == major]
+    if exact:  # la Java esatta che chiede Mojang, se c'è
+        return exact[0]["path"]
     ok = [j for j in js if (j["major"] == 8 if major <= 8 else j["major"] >= major)]
     return min(ok, key=lambda j: j["major"])["path"] if ok else None
 
@@ -182,28 +187,46 @@ def install_temurin(job, major):
     if not arch:
         raise RuntimeError(f"Java {major}: architettura {platform.machine()} non supportata")
     job.step(40, f"Scarico Java {major} (Eclipse Temurin)…")
-    url = f"https://api.adoptium.net/v3/binary/latest/{major}/ga/linux/{arch}/jre/hotspot/normal/eclipse"
     dest = f"/usr/lib/jvm/temurin-{major}-jre"
     tmp = f"/tmp/astral-temurin-{major}.tar.gz"
-    req = urllib.request.Request(url, headers={"User-Agent": "AstralPanel"})
-    with urllib.request.urlopen(req, timeout=120) as r, open(tmp, "wb") as f:
-        shutil.copyfileobj(r, f)
+    for kind in ("jre", "jdk"):  # alcune versioni (es. Java 16) esistono solo come JDK completo
+        url = f"https://api.adoptium.net/v3/binary/latest/{major}/ga/linux/{arch}/{kind}/hotspot/normal/eclipse"
+        req = urllib.request.Request(url, headers={"User-Agent": "AstralPanel"})
+        try:
+            with urllib.request.urlopen(req, timeout=120) as r, open(tmp, "wb") as f:
+                shutil.copyfileobj(r, f)
+            break
+        except urllib.error.HTTPError as e:
+            if e.code != 404 or kind == "jdk":
+                raise
     job.step(75, f"Installo Java {major}…")
     work = dest + ".new"
     shutil.rmtree(work, ignore_errors=True)
     os.makedirs(work)
-    with tarfile.open(tmp) as t:
-        for m in t.getmembers():  # niente percorsi fuori dalla cartella
-            if m.name.startswith("/") or ".." in m.name.split("/") or m.issym() and (m.linkname.startswith("/") or ".." in m.linkname.split("/")):
-                raise RuntimeError("Archivio di Java non valido")
-        t.extractall(work)
-    os.remove(tmp)
-    top = [d for d in os.listdir(work) if os.path.isdir(os.path.join(work, d))]
-    if len(top) != 1:
-        raise RuntimeError("Archivio di Java non valido")
-    shutil.rmtree(dest, ignore_errors=True)
-    os.rename(os.path.join(work, top[0]), dest)
-    shutil.rmtree(work, ignore_errors=True)
+    try:
+        with tarfile.open(tmp) as t:
+            if hasattr(tarfile, "data_filter"):  # Python 3.12+: rifiuta da solo percorsi e link fuori dalla cartella
+                t.extractall(work, filter="data")
+            else:
+                for m in t.getmembers():
+                    bad = m.name.startswith("/") or os.path.normpath(m.name).startswith("..")
+                    if m.issym() or m.islnk():
+                        target = m.linkname if m.islnk() else os.path.join(os.path.dirname(m.name), m.linkname)
+                        bad = bad or m.linkname.startswith("/") or os.path.normpath(target).startswith("..")
+                    if bad:
+                        raise RuntimeError("Archivio di Java non valido")
+                t.extractall(work)
+        os.remove(tmp)
+        top = [d for d in os.listdir(work) if os.path.isdir(os.path.join(work, d))]
+        if len(top) != 1:
+            raise RuntimeError("Archivio di Java non valido")
+        shutil.rmtree(dest, ignore_errors=True)
+        os.rename(os.path.join(work, top[0]), dest)
+        shutil.rmtree(work, ignore_errors=True)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+        if os.path.exists(tmp):
+            os.remove(tmp)
     os.chmod(dest, 0o755)
 
 
@@ -228,7 +251,8 @@ def install_java(job, major):
 def _install_java_pkg(job, major):
     if shutil.which("pacman") and not shutil.which("apt-get"):
         # Arch ha jre8/11/17/21-openjdk-headless; l'ultima versione si chiama jre-openjdk-headless
-        for pkg in (f"jre{major}-openjdk-headless", "jre-openjdk-headless"):
+        # (l'ultima Java su Arch può chiamarsi jre-openjdk-headless; le vecchie come la 16 non ci sono: poi c'è Temurin)
+        for pkg in [f"jre{major}-openjdk-headless"] + (["jre-openjdk-headless"] if major >= 25 else []):
             r = subprocess.run(["pacman", "-S", "--needed", "--noconfirm", pkg], capture_output=True, text=True, timeout=1200)
             if r.returncode:  # database dei pacchetti vecchio: aggiorna e riprova
                 r = subprocess.run(["pacman", "-Syu", "--needed", "--noconfirm", pkg],

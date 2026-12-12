@@ -354,6 +354,7 @@ Object.assign(EN,{
 });
 Object.assign(EN,{"Minecraft 26.x vuole Java 25, dalla 1.20.5 alla 1.21.x Java 21, dalla 1.18 alla 1.20.4 Java 17, fino alla 1.16.5 (es. 1.12.2) Java 8. Java 11 serve solo a qualche modpack vecchio.":"Minecraft 26.x needs Java 25, 1.20.5 to 1.21.x Java 21, 1.18 to 1.20.4 Java 17, up to 1.16.5 (e.g. 1.12.2) Java 8. Java 11 is only for some old modpacks."});
 Object.assign(EN,{"Usata da: {0}":"Used by: {0}","Disinstalla":"Uninstall","Java {0} la usano: {1}. Cambia la Java nelle loro impostazioni prima di toglierla.":"Java {0} is used by: {1}. Change the Java in their settings before removing it.","Disinstallare Java {0}?":"Uninstall Java {0}?","I server che la usavano non partiranno più finché non scegli un'altra Java. Puoi reinstallarla quando vuoi.":"Servers that used it won't start until you pick another Java. You can reinstall it any time.","Disinstallazione avviata":"Uninstall started"});
+Object.assign(EN,{"Ogni versione di Minecraft chiede la sua Java: fino alla 1.16.5 (es. 1.12.2) Java 8, 1.17.x Java 16, dalla 1.18 alla 1.20.4 Java 17, dalla 1.20.5 alla 1.21.x Java 21, 26.x Java 25. Java 11 serve solo a qualche modpack vecchio.":"Each Minecraft version asks for its own Java: up to 1.16.5 (e.g. 1.12.2) Java 8, 1.17.x Java 16, 1.18 to 1.20.4 Java 17, 1.20.5 to 1.21.x Java 21, 26.x Java 25. Java 11 is only for some old modpacks."});
 const DICTS={en:EN};
 
 function T(s,...a){let r=s;const d=DICTS[lang];
