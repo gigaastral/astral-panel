@@ -44,6 +44,30 @@ def loaders(s):
     return ["fabric"] if s["type"] == "fabric" else PLUGIN_LOADERS
 
 
+# In che ordine preferire le versioni di un plugin: su Paper la build «paper», non quella per Spigot
+PREFER = {"fabric": ["fabric"], "paper": ["paper", "spigot", "bukkit"], "purpur": ["purpur", "paper", "spigot", "bukkit"],
+          "spigot": ["spigot", "bukkit"], "bukkit": ["bukkit", "spigot"]}
+
+
+def prefer(s):
+    return PREFER.get(s["type"], PLUGIN_LOADERS)
+
+
+def best_version(s, vs):
+    """Tra le versioni di Modrinth (più nuove prima) sceglie la più nuova con il loader più adatto al server."""
+    pref = prefer(s)
+    rank = lambda v: min((pref.index(x) for x in v.get("loaders", []) if x in pref), default=len(pref))  # noqa: E731
+    newest = vs[0].get("date_published", "")[:10]
+    # le build per loader diversi escono di solito insieme: guardo solo quelle degli ultimi 30 giorni dalla più nuova
+    import datetime
+    try:
+        cut = (datetime.date.fromisoformat(newest) - datetime.timedelta(days=30)).isoformat()
+    except ValueError:
+        cut = ""
+    recent = [v for v in vs if v.get("date_published", "")[:10] >= cut] or vs[:1]
+    return min(enumerate(recent), key=lambda iv: (rank(iv[1]), iv[0]))[1]
+
+
 def file_hash(p, algo):
     st = os.stat(p)
     key = (p, algo, st.st_mtime, st.st_size)
@@ -231,10 +255,17 @@ def plugins(s, check=True):
     if by_hash and check:
         hashes = list(by_hash)
         cur = _req(f"{MODRINTH}/version_files", {"hashes": hashes, "algorithm": "sha1"})
-        body = {"hashes": hashes, "algorithm": "sha1", "loaders": loaders(s)}
-        if s["update_mode"] != "latest":
-            body["game_versions"] = [s["version"]]
-        upd = _req(f"{MODRINTH}/version_files/update", body)
+        # un loader alla volta, nell'ordine preferito: così su Paper si passa alla build «paper» se esiste
+        upd, left = {}, list(hashes)
+        for ld in prefer(s):
+            if not left:
+                break
+            body = {"hashes": left, "algorithm": "sha1", "loaders": [ld]}
+            if s["update_mode"] != "latest":
+                body["game_versions"] = [s["version"]]
+            got = _req(f"{MODRINTH}/version_files/update", body) or {}
+            upd.update(got)
+            left = [h for h in left if h not in got]
         ids = sorted({v["project_id"] for v in cur.values()})
         projects = {}
         if ids:
@@ -321,7 +352,7 @@ def install(job, sid, project):
         vs = _req(f"{MODRINTH}/project/{project}/version?" + urllib.parse.urlencode(q))
         if not vs:
             raise RuntimeError("Questo plugin non ha versioni per questo tipo di server")
-    v = vs[0]
+    v = best_version(s, vs)
     f = next((x for x in v["files"] if x.get("primary")), v["files"][0])
     old = None
     for p in plugins(s)["plugins"]:   # già installato? allora lo sostituisce
