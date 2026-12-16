@@ -238,10 +238,34 @@ def audit(user, sid, action, detail=""):
         pass
 
 
-def audit_tail(n=300):
+def audit_tail(n=300, user="", server="", q="", kind="", before=0):
+    """Le ultime voci del registro, filtrate per utente, server, tipo di azione e testo."""
     try:
         with open(store.path("audit.log"), encoding="utf-8") as f:
-            lines = f.readlines()[-n:]
-        return [json.loads(x) for x in reversed(lines) if x.strip()]
+            lines = f.readlines()[-20000:]
+    except OSError:
+        return []
+    out, q = [], q.lower()
+    for x in reversed(lines):
+        try:
+            e = json.loads(x)
+        except ValueError:
+            continue
+        if (user and e.get("user") != user) or (server and e.get("server") != server) or (before and e.get("t", 0) >= before):
+            continue
+        if kind and not str(e.get("action", "")).startswith(kind):
+            continue
+        if q and q not in (str(e.get("action", "")) + " " + str(e.get("detail", "")) + " " + str(e.get("user", ""))).lower():
+            continue
+        out.append(e)
+        if len(out) >= n:
+            break
+    return out
+
+
+def audit_users():
+    try:
+        with open(store.path("audit.log"), encoding="utf-8") as f:
+            return sorted({json.loads(x).get("user", "") for x in f.readlines()[-20000:] if x.strip()} - {""})
     except (OSError, ValueError):
         return []

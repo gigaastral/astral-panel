@@ -4,7 +4,7 @@ import os
 import sys
 import threading
 
-VERSION = "14"
+VERSION = "15"
 DEMO = "--demo" in sys.argv
 CODE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WEB = os.path.join(CODE, "web")

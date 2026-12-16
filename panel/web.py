@@ -11,6 +11,17 @@ from http.server import BaseHTTPRequestHandler
 
 import auth
 import backups
+import bedrock
+import chatwatch
+import hw
+import inventory
+import logsearch
+import modpack
+import netspeed
+import network
+import optimize
+import snapshot
+import worlds
 import checkup
 import invites
 import region
@@ -275,6 +286,12 @@ class Handler(BaseHTTPRequestHandler):
         if p == "/sw.js":
             return self.reply(200, "self.addEventListener('install',()=>self.skipWaiting());"
                                    "self.addEventListener('fetch',()=>{});", "text/javascript")
+        if p == "/logo.png":
+            try:
+                with open(store.path("logo.png"), "rb") as f:
+                    return self.reply(200, f.read(), "image/png", {"Cache-Control": "max-age=60"})
+            except OSError:
+                raise ApiError(404, "Nessun logo") from None
         m = re.match(r"^/(?:icon-(192|512)|apple-touch-icon)\.png$", p)
         if m:
             return self.reply(200, icon_png(int(m.group(1) or 192)), "image/png", {"Cache-Control": "max-age=86400"})
@@ -300,7 +317,8 @@ def server_detail(user, s):
              settings={k: s[k] for k in SETTINGS_KEYS}, dir=s["dir"], user=s["user"],
              jobs=jobs.visible(lambda j: j["server"] == s["id"]), plugins=updates.has_plugins(s),
              jar_updates=updates.can_update_jar(s), pending=updates.pending_summary(s),
-             discord_events=notify.EVENTS, health=health.summary(s))
+             discord_events=notify.EVENTS, health=health.summary(s), modpack=s.get("modpack"),
+             bedrock_port=bedrock.bedrock_port(s))
     if "console" in d["perms"] or auth.is_admin(user):
         try:
             d["crash"] = crash.latest_crash(s)
@@ -345,7 +363,9 @@ def route(h, method, path, q, b, user):  # noqa: C901 - un solo posto per tutte 
                 return None
             return {"ok": True}
         c = store.config()
+        logo = store.path("logo.png")
         return {"user": user, "admin": auth.is_admin(user), "title": c["title"], "version": store.VERSION,
+                "logo": int(os.path.getmtime(logo)) if os.path.isfile(logo) else 0,
                 "totp": bool(auth.users().get(user, {}).get("totp")),
                 "demo": store.DEMO, "update": selfupdate.available() if auth.is_admin(user) else None}
 
@@ -407,6 +427,11 @@ def route(h, method, path, q, b, user):  # noqa: C901 - un solo posto per tutte 
 
     if path == "/api/servers" and method == "POST":
         need_admin(user)
+        if b.get("modpack"):
+            j = jobs.start("create", "", user, lambda jb: modpack.create_server(jb, b, user),
+                           "Creo " + str(b.get("name", ""))[:30] + " (modpack)")
+            auth.audit(user, "", "server:create", f"{b.get('name')} modpack {b.get('title')} {b.get('version')}")
+            return {"job": j["id"]}
         if b.get("import"):
             s = create.import_dir(b, user)
             auth.audit(user, s["id"], "server:import", s["dir"])
@@ -472,7 +497,46 @@ def route(h, method, path, q, b, user):  # noqa: C901 - un solo posto per tutte 
 
     if path == "/api/audit":
         need_admin(user)
-        return {"entries": auth.audit_tail()}
+        return {"entries": auth.audit_tail(150, q.get("user", ""), q.get("server", ""), q.get("q", "")[:80],
+                                           q.get("kind", ""), int(q.get("before", 0) or 0)),
+                "users": auth.audit_users(), "servers": [{"id": s["id"], "name": s["name"]} for s in servers.all_servers()]}
+
+    if path == "/api/speedtest":
+        need_admin(user)
+        if method == "POST":
+            if any(j["kind"] == "speedtest" and j["status"] == "running" for j in jobs.JOBS.values()):
+                raise ValueError("C'è già uno speedtest in corso")
+            j = jobs.start("speedtest", "", user, netspeed.run, "Speedtest della connessione")
+            auth.audit(user, "", "speedtest")
+            return {"job": j["id"]}
+        return {"history": netspeed.history()}
+
+    if path == "/api/hw":
+        need_admin(user)
+        return dict(hw.summary(), hist=hw.DATA["hist"], machine=servers.read_machine())
+
+    if path == "/api/logo":
+        need_admin(user)
+        if b.get("remove"):
+            try:
+                os.remove(store.path("logo.png"))
+            except OSError:
+                pass
+        else:
+            import base64
+            raw = base64.b64decode(str(b.get("png", "")).split(",")[-1] or "", validate=False)
+            if not raw.startswith(b"\x89PNG") or len(raw) > 512 * 1024:
+                raise ValueError("Serve un'immagine PNG (la preparo io dal telefono o dal computer)")
+            with open(store.path("logo.png"), "wb") as f:
+                f.write(raw)
+        auth.audit(user, "", "logo")
+        return {"ok": True}
+
+    if path == "/api/modpacks":
+        need_admin(user)
+        if q.get("project"):
+            return {"versions": modpack.versions(q["project"])}
+        return modpack.search(q.get("q", "")[:80], int(q.get("offset", 0) or 0))
 
     if path == "/api/panel/update":
         need_admin(user)
@@ -890,6 +954,141 @@ def route(h, method, path, q, b, user):  # noqa: C901 - un solo posto per tutte 
         need(user, sid, "settings")
         notify.test(s, str(b.get("url", "")).strip())
         return {"ok": True}
+
+    if sub == "/bedrock":
+        need(user, sid, "settings")
+        if method == "POST":
+            if b.get("action") == "install":
+                if jobs.busy(sid, {"update"}):
+                    raise ValueError("C'è già un aggiornamento in corso")
+                j = jobs.start("update", sid, user, lambda jb: bedrock.install(jb, sid), "Installo Geyser e Floodgate")
+                auth.audit(user, sid, "bedrock:install")
+                return {"job": j["id"]}
+            bedrock.configure(s)
+            auth.audit(user, sid, "bedrock:configure")
+        return bedrock.status(s)
+
+    if sub == "/optimize":
+        need(user, sid, "settings")
+        if method == "POST":
+            if b.get("action") == "undo":
+                optimize.undo(s)
+                auth.audit(user, sid, "optimize:undo")
+                return dict(optimize.preview(servers.get(sid)), done=["Annullato: tornato come prima"])
+            done = optimize.apply(s, [str(x) for x in b.get("ids") or []])
+            auth.audit(user, sid, "optimize:apply", ", ".join(done))
+            return dict(optimize.preview(servers.get(sid)), done=done)
+        return optimize.preview(s)
+
+    if sub == "/snapshots":
+        need(user, sid, "settings")
+        if method == "POST":
+            if b.get("action") == "create":
+                return {"name": snapshot.make(s, "creato a mano da " + user)}
+            name = str(b.get("name", ""))
+            if servers.st(sid)["active"] == "active":
+                raise ValueError("Spegni il server prima di tornare indietro")
+            j = jobs.start("restore", sid, user, lambda jb: snapshot.restore(jb, servers.get(sid), name), "Torno al punto di ripristino")
+            auth.audit(user, sid, "snapshot:restore", name)
+            return {"job": j["id"]}
+        return {"snapshots": snapshot.listing(s)}
+
+    if sub == "/worlds/download":
+        need(user, sid, "files")
+        p = worlds.export_path(s, q.get("f", ""))
+        h.send_file(p, os.path.basename(p))
+        return None
+
+    if sub == "/worlds":
+        need(user, sid, "files")
+        if method == "POST":
+            a = b.get("action")
+            if a in ("switch", "new"):
+                need(user, sid, "settings")
+                n = worlds.switch(s, b.get("name", ""), b.get("seed") if a == "new" else None)
+                auth.audit(user, sid, "world:" + a, n)
+                return dict(worlds.listing(s), note="Vale dal prossimo riavvio del server")
+            if a == "delete":
+                worlds.delete(s, b.get("name", ""))
+                auth.audit(user, sid, "world:delete", b.get("name"))
+            elif a == "import":
+                j = jobs.start("world", sid, user, lambda jb: worlds.import_zip(jb, s, str(b.get("zip", "")), b.get("name", "")),
+                               "Carico il mondo " + str(b.get("name", ""))[:30])
+                auth.audit(user, sid, "world:import", b.get("zip"))
+                return {"job": j["id"]}
+            elif a == "export":
+                j = jobs.start("world", sid, user, lambda jb: worlds.export_zip(jb, s, str(b.get("name", ""))),
+                               "Preparo lo zip di " + str(b.get("name", ""))[:30])
+                return {"job": j["id"]}
+            else:
+                raise ValueError("Azione sconosciuta")
+        return worlds.listing(s)
+
+    if sub == "/network":
+        need_admin(user)
+        if s["type"] != "velocity":
+            raise ValueError("La rete si configura su un server Velocity")
+        if method == "POST":
+            r = network.apply(s, [str(x) for x in b.get("order") or []], bool(b.get("online")))
+            auth.audit(user, sid, "network", ", ".join(r["names"]))
+            return dict(network.info(servers.get(sid)), result=r)
+        return network.info(s)
+
+    if sub == "/bridge":
+        need(user, sid, "settings")
+        if method == "POST":
+            a = b.get("action")
+            ch = re.sub(r"\D", "", str(b.get("channel", "")))[:22]
+            if a == "test":
+                return {"ok": True, "bot": chatwatch.bridge_test(s, b.get("token"), ch)}
+            if b.get("token"):
+                chatwatch.save_secret(s, str(b["token"]))
+            if b.get("forget"):
+                chatwatch.save_secret(s, "")
+            servers.update(sid, bridge_enabled=bool(b.get("enabled")), bridge_channel=ch)
+            auth.audit(user, sid, "bridge", "on" if b.get("enabled") else "off")
+            return chatwatch.bridge_info(servers.get(sid))
+        return chatwatch.bridge_info(s)
+
+    if sub == "/polls":
+        need(user, sid, "players")
+        if method == "POST":
+            if b.get("action") == "close":
+                chatwatch.close_poll(s)
+                auth.audit(user, sid, "poll:close")
+            else:
+                p = chatwatch.create_poll(s, b.get("q", ""), b.get("options") or [], b.get("minutes", 5), user)
+                auth.audit(user, sid, "poll:create", p["q"])
+        out = []
+        for p in reversed(chatwatch.polls(s)):
+            out.append(dict(p, counts=chatwatch.results(p), voters=sorted(v["name"] for v in p["votes"].values())))
+        return {"polls": out, "running": servers.st(sid)["active"] == "active"}
+
+    if sub == "/inventory":
+        need(user, sid, "players")
+        if method == "POST":
+            u, a = str(b.get("uuid", "")), b.get("action")
+            if a == "clear":
+                msg = inventory.clear(s, u, b.get("what", "inventory"), user)
+            elif a == "restore":
+                msg = inventory.restore(s, u, str(b.get("backup", "")))
+            else:
+                raise ValueError("Azione sconosciuta")
+            auth.audit(user, sid, "inventory:" + str(a), u + " " + str(b.get("what") or b.get("backup") or ""))
+            return {"ok": True, "msg": msg}
+        if q.get("uuid"):
+            return inventory.read(s, q["uuid"])
+        return {"players": [{"uuid": p["uuid"], "name": p["name"], "seen": p["seen"]} for p in world.known_players(s)][:200]}
+
+    if sub == "/logs":
+        need(user, sid, "console")
+        if not any(q.get(k) for k in ("q", "player", "kind")):
+            return logsearch.days(s)
+        return logsearch.search(s, q.get("q", "")[:100], q.get("player", "")[:16], q.get("from", ""), q.get("to", ""), q.get("kind", ""))
+
+    if sub == "/audit":
+        need_admin(user)
+        return {"entries": auth.audit_tail(150, "", sid, q.get("q", "")[:80], "", int(q.get("before", 0) or 0))}
 
     if sub == "/delete" and method == "POST":
         need_admin(user)

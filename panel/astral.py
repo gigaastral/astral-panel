@@ -75,6 +75,8 @@ def main():
     threading.Thread(target=scheduler.loop, daemon=True).start()
     threading.Thread(target=updates.loop, daemon=True).start()
     threading.Thread(target=selfupdate.loop, daemon=True).start()
+    import chatwatch
+    threading.Thread(target=chatwatch.loop, daemon=True).start()
     jobs.ON_DONE.append(notify.on_job_done)
     c = store.config()
     srv = ThreadingHTTPServer((c["bind"], int(c["port"])), web.Handler)

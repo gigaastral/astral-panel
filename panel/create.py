@@ -18,6 +18,7 @@ TYPES = {
     "vanilla": "Vanilla (quello ufficiale di Mojang)",
     "fabric": "Fabric (per le mod)",
     "purpur": "Purpur (Paper con più opzioni)",
+    "velocity": "Velocity (proxy: collega più server)",
 }
 _CACHE = {}
 
@@ -40,6 +41,7 @@ def _vkey(v):
 MOJANG = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json"
 PAPER3 = "https://fill.papermc.io/v3/projects/paper"
 PAPER2 = "https://api.papermc.io/v2/projects/paper"
+VELOCITY3 = "https://fill.papermc.io/v3/projects/velocity"
 
 
 def versions(kind):
@@ -54,6 +56,10 @@ def versions(kind):
         return sorted({v for v in flat if re.match(r"^[\d.]+$", v)}, key=_vkey, reverse=True)
     if kind == "purpur":
         return sorted(get_json("https://api.purpurmc.org/v2/purpur")["versions"], key=_vkey, reverse=True)
+    if kind == "velocity":
+        vs = get_json(VELOCITY3)["versions"]
+        flat = [v for group in vs.values() for v in group] if isinstance(vs, dict) else list(vs)
+        return sorted(set(flat), key=lambda v: ("SNAPSHOT" not in v.upper(), _vkey(v)), reverse=True)
     if kind == "fabric":
         return [v["version"] for v in get_json("https://meta.fabricmc.net/v2/versions/game") if v.get("stable")]
     raise ValueError("Tipo di server sconosciuto")
@@ -74,6 +80,10 @@ def download_url(kind, v):
             return f"{PAPER2}/versions/{v}/builds/{b['build']}/downloads/{b['downloads']['application']['name']}"
     if kind == "purpur":
         return f"https://api.purpurmc.org/v2/purpur/{v}/latest/download"
+    if kind == "velocity":
+        builds = get_json(f"{VELOCITY3}/versions/{v}/builds", 600)
+        b = max(builds, key=lambda b: b["id"])
+        return b["downloads"]["server:default"]["url"]
     if kind == "fabric":
         loader = next(x for x in get_json("https://meta.fabricmc.net/v2/versions/loader") if x.get("stable"))["version"]
         inst = next(x for x in get_json("https://meta.fabricmc.net/v2/versions/installer") if x.get("stable"))["version"]
@@ -301,7 +311,7 @@ def create(job, form, user):
     if not name:
         raise ValueError("Dai un nome al server")
     kind, v = form["type"], form["version"]
-    if not form.get("eula"):
+    if not form.get("eula") and kind != "velocity":
         raise ValueError("Per creare un server bisogna accettare l'EULA di Minecraft")
     port = int(form.get("port") or servers.free_port())
     if port in servers.used_ports():
@@ -309,7 +319,7 @@ def create(job, form, user):
     sid = servers.new_id(name)
     d = os.path.join(store.config()["servers_root"], sid)
     os.makedirs(d, exist_ok=True)
-    need = java_needed(v)
+    need = 21 if kind == "velocity" else java_needed(v)
     java = pick_java(need)
     if not java and not store.DEMO:
         install_java(job, need)
@@ -324,10 +334,16 @@ def create(job, form, user):
     else:
         download(download_url(kind, v), os.path.join(d, jar), job)
     job.step(90, "Preparo i file…")
-    with open(os.path.join(d, "eula.txt"), "w") as f:
-        f.write("# Accettata da " + user + " tramite Astral Panel\neula=true\n")
-    mc.write_props(d, {"server-port": port, "motd": (form.get("motd") or name).replace("\n", " ")[:59],
-                       "enable-rcon": "false", "max-players": int(form.get("max_players") or 10)})
+    if kind == "velocity":
+        import network
+        with open(os.path.join(d, "velocity.toml"), "w") as f:
+            f.write(network.initial_toml(name, port))
+        network.secret({"dir": d})
+    else:
+        with open(os.path.join(d, "eula.txt"), "w") as f:
+            f.write("# Accettata da " + user + " tramite Astral Panel\neula=true\n")
+        mc.write_props(d, {"server-port": port, "motd": (form.get("motd") or name).replace("\n", " ")[:59],
+                           "enable-rcon": "false", "max-players": int(form.get("max_players") or 10)})
     cfg = store.config()
     chown_tree(d, cfg["service_user"])
     s = servers.add({"id": sid, "name": name, "dir": d, "user": cfg["service_user"], "type": kind, "version": v,

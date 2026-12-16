@@ -11,10 +11,11 @@ import store
 
 WEBHOOK_RE = re.compile(r"^https://(?:(?:ptb|canary)\.)?discord(?:app)?\.com/api/webhooks/\d+/[\w-]+$")
 EVENTS = {"online": "Server acceso", "stopped": "Server spento", "crash": "Crash", "join": "Giocatori che entrano ed escono",
-          "backup": "Backup", "update": "Aggiornamenti", "health": "Salute (lag, RAM, disco)", "pause": "Pausa e risveglio"}
+          "backup": "Backup", "update": "Aggiornamenti", "health": "Salute (lag, RAM, disco)", "pause": "Pausa e risveglio",
+          "poll": "Risultati delle votazioni"}
 DEFAULT_EVENTS = ["online", "stopped", "crash", "backup", "update"]
 COLORS = {"online": 0x3BA55C, "stopped": 0x99AAB5, "crash": 0xED4245, "join": 0x5865F2, "leave": 0x5865F2,
-          "backup": 0xFAA61A, "update": 0xEB459E, "test": 0xFF3029, "health": 0xF0B232, "pause": 0x7289DA}
+          "backup": 0xFAA61A, "update": 0xEB459E, "test": 0xFF3029, "health": 0xF0B232, "pause": 0x7289DA, "poll": 0xF1C40F}
 _LAST = {}
 
 

@@ -33,19 +33,21 @@ _NEXT = {}          # id -> quando fare il prossimo controllo automatico
 
 # ---------- utilità ----------
 def has_plugins(s):
-    return s["type"] in ("paper", "purpur", "fabric", "custom")
+    return s["type"] in ("paper", "purpur", "fabric", "custom", "forge", "neoforge", "velocity")
 
 
 def plugdir(s):
-    return os.path.join(s["dir"], "mods" if s["type"] == "fabric" else "plugins")
+    return os.path.join(s["dir"], "mods" if s["type"] in MOD_TYPES else "plugins")
 
 
 def loaders(s):
-    return ["fabric"] if s["type"] == "fabric" else PLUGIN_LOADERS
+    return LOADERS.get(s["type"], PLUGIN_LOADERS)
 
 
 # In che ordine preferire le versioni di un plugin: su Paper la build «paper», non quella per Spigot
-PREFER = {"fabric": ["fabric"], "paper": ["paper", "spigot", "bukkit"], "purpur": ["purpur", "paper", "spigot", "bukkit"],
+MOD_TYPES = ("fabric", "forge", "neoforge")
+LOADERS = {"fabric": ["fabric"], "forge": ["forge"], "neoforge": ["neoforge", "forge"], "velocity": ["velocity"]}
+PREFER = {"fabric": ["fabric"], "forge": ["forge"], "neoforge": ["neoforge", "forge"], "velocity": ["velocity"], "paper": ["paper", "spigot", "bukkit"], "purpur": ["purpur", "paper", "spigot", "bukkit"],
           "spigot": ["spigot", "bukkit"], "bukkit": ["bukkit", "spigot"]}
 
 
@@ -193,8 +195,18 @@ def jar_available(s, mode=None):
     return None if s.get("jar_build") == t["build"] and s["version"] == t["version"] else t
 
 
+def _snap(s, why):
+    try:
+        import snapshot
+        snapshot.make(s, why)
+    except Exception:  # noqa: BLE001 - un punto di ripristino mancato non blocca l'aggiornamento
+        import traceback
+        traceback.print_exc()
+
+
 def stage_jar(job, sid, t):
     s = servers.get(sid)
+    _snap(s, "prima di " + t["label"])
     jump = t["version"] != s["version"]
     if jump:
         job.step(2, f"Backup prima di passare a Minecraft {t['version']}…")
@@ -314,6 +326,8 @@ def update_plugins(job, sid, only=None):
     job.step(5, "Controllo i plugin su Modrinth…")
     todo = [p for p in plugins(s)["plugins"] if p.get("latest") and p["enabled"] and not p["pending"]
             and (only is None or p["file"] in only)]
+    if todo:
+        _snap(s, "prima di aggiornare " + ", ".join(p["project"]["title"] for p in todo)[:100])
     done = []
     for i, p in enumerate(todo):
         job.step(10 + 85 * i / max(1, len(todo)), f"Scarico {p['project']['title']} {p['latest']['version']}…")
@@ -353,6 +367,7 @@ def install(job, sid, project):
         if not vs:
             raise RuntimeError("Questo plugin non ha versioni per questo tipo di server")
     v = best_version(s, vs)
+    _snap(s, "prima di installare " + project)
     f = next((x for x in v["files"] if x.get("primary")), v["files"][0])
     old = None
     for p in plugins(s)["plugins"]:   # già installato? allora lo sostituisce

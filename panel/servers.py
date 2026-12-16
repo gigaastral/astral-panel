@@ -24,7 +24,8 @@ DEFAULTS = {
     "discord_events": ["online", "stopped", "crash", "backup", "update"],
     "public": False, "public_address": "", "public_stats": True, "public_map": False,
     "pause_idle": 0, "paused": False, "clone_of": "",
-    "quick": [], "welcome": "", "welcome_first": True,
+    "quick": [], "welcome": "", "welcome_first": True, "modpack": None,
+    "bridge_enabled": False, "bridge_channel": "", "net_backends": [], "net_online": False,
 }
 UPDATE_MODES = ("off", "build", "version")
 MEM_RE = re.compile(r"^\d{1,6}[MG]$")
@@ -135,10 +136,13 @@ def validate(s):
 
 def launch_cmd(s):
     if s["launch"] == "script":
-        return "/bin/bash ./" + shlex.quote(s["script"]) + " nogui"
+        # gli script di Forge/NeoForge chiamano «java»: metto prima nel PATH quella scelta nel pannello
+        java_dir = os.path.dirname(s["java"]) if os.path.isabs(s["java"]) else ""
+        env = f"env PATH={shlex.quote(java_dir)}:/usr/local/bin:/usr/bin:/bin " if java_dir else ""
+        return env + "/bin/bash ./" + shlex.quote(s["script"]) + " nogui"
     args = " ".join(shlex.quote(a) for a in shlex.split(s["jvm_args"] or ""))
     return (f"{shlex.quote(s['java'])} -Xms{s['min_mem']} -Xmx{s['mem']} {args} "
-            f"-jar {shlex.quote(s['jar'])} nogui").replace("  ", " ")
+            f"-jar {shlex.quote(s['jar'])}" + ("" if s["type"] == "velocity" else " nogui")).replace("  ", " ")
 
 
 # ---------- systemd ----------
@@ -468,6 +472,8 @@ def sampler():
         now = time.time()
         try:
             prev = sample_once(now, prev)
+            import hw
+            hw.sample()
             if now - last_hist >= 60:
                 last_hist = now
                 t = int(now)
@@ -478,6 +484,7 @@ def sampler():
                     x["hist"] = (x["hist"] + [[t, x["cpu"], round(x["mem"] / 1048576), pl, x.get("tps"), x.get("mspt")]])[-1440:]
                 import health
                 health.tick()
+                hw.tick()
         except Exception:  # noqa: BLE001
             import traceback
             traceback.print_exc()

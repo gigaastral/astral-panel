@@ -155,11 +155,16 @@ CHAT_RE = re.compile(r"^\[(\d\d:\d\d:\d\d)[^\]]*\](?: \[[^\]]*\])?: (?:\[Not Sec
 SAY_RE = re.compile(r"^\[(\d\d:\d\d:\d\d)[^\]]*\](?: \[[^\]]*\])?: \[(Server|Rcon)\] (.*)$")
 JOIN_RE = re.compile(r"^\[(\d\d:\d\d:\d\d)[^\]]*\](?: \[[^\]]*\])?: (\w{1,16}) (joined|left) the game$")
 PANEL_RE = re.compile(r"^\[(\d\d:\d\d:\d\d)\] \[Astral Panel/CHAT\]: <([^>]{1,60})> (.*)$")
+DISCORD_RE = re.compile(r"^\[(\d\d:\d\d:\d\d)\] \[Discord/CHAT\]: <([^>]{1,60})> (.*)$")
 
 
 def parse_chat(text):
     out = []
     for line in text.splitlines():
+        m = DISCORD_RE.match(line)
+        if m:
+            out.append({"t": m.group(1), "kind": "discord", "name": m.group(2), "text": m.group(3)})
+            continue
         m = PANEL_RE.match(line)
         if m:
             out.append({"t": m.group(1), "kind": "panel", "name": m.group(2), "text": m.group(3)})

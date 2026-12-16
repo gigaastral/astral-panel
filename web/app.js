@@ -106,7 +106,7 @@ function pickLang(){return new Promise(res=>{const p=$('#langpick');p.hidden=fal
 function showLogin(){clearTimers();$('#login').hidden=false;$('#main').hidden=true;$('#nav').hidden=true;
   // nell'app Android: si può tornare all'indirizzo anche senza aver fatto il login
   if(window.AstralApp&&window.AstralApp.openSetup){$('#lapp').hidden=false;$('#lchg').onclick=()=>window.AstralApp.openSetup()}
-  setTimeout(()=>$('#luser').focus(),50)}
+  try{paintLogo()}catch{}setTimeout(()=>$('#luser').focus(),50)}
 $('#lform').addEventListener('submit',async e=>{
   e.preventDefault();$('#lerr').textContent='';
   try{const code=$('#lcode').value.trim(),r=await api('/api/login',{user:$('#luser').value.trim(),password:$('#lpw').value,code:$('#lcodef').hidden?undefined:code});
@@ -115,7 +115,7 @@ $('#lform').addEventListener('submit',async e=>{
   catch(err){$('#lerr').textContent=err.message}
 });
 async function boot(){
-  A.me=await api('/api/me');paintBrand();
+  A.me=await api('/api/me');paintBrand();paintLogo();
   $('#login').hidden=true;$('#main').hidden=false;$('#adminb').hidden=!A.me.admin;
   render();
   if(A.me.update)showUpdate();
@@ -255,10 +255,10 @@ async function loadSrv(sid){A.srv=await api('/api/servers/'+enc(sid));A.sid=sid;
 const can=p=>A.srv&&A.srv.perms.includes(p);
 async function server(v,sid,tab){
   const s=await loadSrv(sid);
-  head(s.name,tab==='overview'||TABS.some(t=>t[0]===tab)||['chat','stats'].includes(tab)?'#/':`#/s/${enc(sid)}/more`);
-  const navTab=['backups','tasks','settings','updates','plugins','crash','map','heavy'].includes(tab)?'more':['chat','stats'].includes(tab)?'players':tab;
+  head(s.name,tab==='overview'||TABS.some(t=>t[0]===tab)||['chat','stats','polls'].includes(tab)?'#/':`#/s/${enc(sid)}/more`);
+  const navTab=['backups','tasks','settings','updates','plugins','crash','map','heavy','bedrock','optimize','snapshots','worlds','logs','bridge','network','activity'].includes(tab)?'more':['chat','stats','polls'].includes(tab)?'players':tab;
   setNav(TABS.filter(t=>!t[3]||can(t[3])).map(t=>({href:`#/s/${enc(sid)}/${t[0]}`,label:T(t[1]),icon:t[2],on:t[0]===navTab})));
-  ({overview,console:consoleView,players,files:filesView,more,backups:backupsView,tasks:tasksView,settings:settingsView,updates:updatesView,plugins:pluginsView,crash:crashView,heavy:heavyView,chat:chatView,stats:statsView,map:mapView}[tab]||overview)(v,sid);
+  ({overview,console:consoleView,players,files:filesView,more,backups:backupsView,tasks:tasksView,settings:settingsView,updates:updatesView,plugins:pluginsView,crash:crashView,heavy:heavyView,chat:chatView,stats:statsView,map:mapView,bedrock:bedrockView,optimize:optimizeView,snapshots:snapshotsView,worlds:worldsView,logs:logsView,polls:pollsView,bridge:bridgeView,network:networkView,activity:activityView}[tab]||overview)(v,sid);
 }
 
 function quickCard(sid){const q=(A.srv.settings.quick||[]).map((c,i)=>[c,i]).filter(([c])=>c.all||can('console'));
@@ -361,7 +361,7 @@ function avatar(name){let h=0;for(const c of name)h=(h*31+c.charCodeAt(0))>>>0;
   const pal=['b1','b2','b4','line','b3'],bg=pal[h%5],fg=pal[(h%5+2)%5];let r='';
   for(let y=0;y<8;y++)for(let x=0;x<4;x++){h=(h*1103515245+12345)>>>0;if((h>>16)&1)r+=`<rect x="${x}" y="${y}" width="1" height="1" style="fill:var(--${fg})"/><rect x="${7-x}" y="${y}" width="1" height="1" style="fill:var(--${fg})"/>`}
   return `<svg viewBox="0 0 8 8" aria-hidden="true"><rect width="8" height="8" style="fill:var(--${bg})"/>${r}<rect x="2" y="3" width="1" height="1" style="fill:hsl(var(--h) 70% 9%)"/><rect x="5" y="3" width="1" height="1" style="fill:hsl(var(--h) 70% 9%)"/></svg>`}
-function playerTabs(sid,cur){return `<div class="chips" style="margin-bottom:12px">${[['players','Giocatori'],['chat','Chat'],['stats','Classifiche']].map(([k,l])=>`<a class="chip" href="#/s/${enc(sid)}/${k}" aria-pressed="${k===cur}" style="text-decoration:none;display:inline-flex;align-items:center;color:inherit">${T(l)}</a>`).join('')}</div>`}
+function playerTabs(sid,cur){return `<div class="chips" style="margin-bottom:12px">${[['players','Giocatori'],['chat','Chat'],['stats','Classifiche'],['polls','Votazioni']].map(([k,l])=>`<a class="chip" href="#/s/${enc(sid)}/${k}" aria-pressed="${k===cur}" style="text-decoration:none;display:inline-flex;align-items:center;color:inherit">${T(l)}</a>`).join('')}</div>`}
 const ago=t=>{const d=Date.now()/1000-t;return d<120?T('adesso'):d<3600?T('{0} min fa',Math.floor(d/60)):d<86400?T('{0} h fa',Math.floor(d/3600)):T('{0} giorni fa',Math.floor(d/86400))};
 const STAT_ROWS=[['play','Ore di gioco','h'],['mined','Blocchi minati',''],['kills','Mob uccisi',''],['deaths','Morti',''],['distance','Distanza percorsa','km']];
 function players(v,sid){
@@ -394,8 +394,8 @@ function players(v,sid){
       ${on?`<button class="btn" data-x="survival">${T('Sopravvivenza')}</button><button class="btn" data-x="creative">${T('Creativa')}</button>
       <button class="btn" data-x="adventure">${T('Avventura')}</button><button class="btn" data-x="spectator">${T('Spettatore')}</button>`:''}
       <button class="btn" data-x="${op?'deop':'op'}">${op?T('Togli OP'):T('Rendi OP')}</button><button class="btn" data-x="${wl?'wl_remove':'wl_add'}">${wl?T('Togli dalla whitelist'):T('Metti in whitelist')}</button>
-      ${on?`<button class="btn" data-x="kick">${T('Espelli')}</button>`:''}<button class="btn ${ban?'':'bad'}" data-x="${ban?'pardon':'ban'}" ${on?'':'style="grid-column:1/-1"'}>${ban?T('Togli il ban'):T('Banna')}</button></div><button class="btn wide" style="margin-top:10px" data-close>${T('Chiudi')}</button>`,
-      el=>$$('[data-x]',el).forEach(x=>x.onclick=()=>{const a=x.dataset.x;closeSheet();
+      ${on?`<button class="btn" data-x="kick">${T('Espelli')}</button>`:''}<button class="btn ${ban?'':'bad'}" data-x="${ban?'pardon':'ban'}" ${on?'':'style="grid-column:1/-1"'}>${ban?T('Togli il ban'):T('Banna')}</button></div>${k&&k.uuid?`<button class="btn wide" style="margin-top:10px" data-x="inv">${I.box}${T('Inventario e posizione')}</button>`:''}<button class="btn wide" style="margin-top:10px" data-close>${T('Chiudi')}</button>`,
+      el=>$$('[data-x]',el).forEach(x=>x.onclick=()=>{const a=x.dataset.x;if(a==='inv')return showInventory(sid,k.uuid,n);closeSheet();
         if(a==='ban')return confirm2(T('Bannare {0}?',n),T('Non potrà più entrare finché non togli il ban.'),T('Banna'),'bad',()=>pa(n,a));pa(n,a)}))};
   $('#wlform').onsubmit=e=>{e.preventDefault();const n=$('#wlname').value.trim();
     if(!/^[A-Za-z0-9_]{1,16}$/.test(n))return toast(T('Nome non valido: solo lettere, numeri e _'));pa(n,'wl_add');$('#wlname').value=''};
@@ -433,9 +433,11 @@ function filesView(v,sid){
       el.querySelector('#fd').onclick=()=>confirm2(T('Eliminare {0}?',n),T('Non si può annullare. Se ti serve, fai prima un backup.'),T('Elimina'),'bad',()=>act(base+'/delete',{paths:[p]},T('Eliminato')).then(load));
     })};
   const edit=async p=>{let c;try{c=(await api(`${base}/read?path=${enc(p)}`)).content}catch(e){return toast(e.message)}
-    sheet(`<h3>${esc(p.split('/').pop())}</h3><textarea id="ed" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea><div class="grid2" style="margin-top:10px"><button class="btn" data-close>${T('Chiudi')}</button><button class="btn pri" id="eds">${I.save}${T('Salva')}</button></div>`,el=>{
-      const t=el.querySelector('#ed');t.value=c;
-      el.querySelector('#eds').onclick=()=>act(base+'/write',{path:p,content:t.value},T('Salvato')).then(()=>{closeSheet();load()});
+    sheet(`<h3>${esc(p.split('/').pop())}</h3><div id="ed"></div><div class="grid2" style="margin-top:10px"><button class="btn" data-close>${T('Chiudi')}</button><button class="btn pri" id="eds">${I.save}${T('Salva')}</button></div>`,el=>{
+      const ed=codeEditor(el.querySelector('#ed'),c,p);
+      const save=()=>act(base+'/write',{path:p,content:ed.value},T('Salvato')).then(()=>{closeSheet();load()});
+      el.querySelector('#eds').onclick=()=>{const e=ed.check();if(!e)return save();
+        confirm2(T('Il file ha un errore'),(e.line?T('Riga {0}: ',e.line):'')+e.msg+' — '+T('Se lo salvi così il server potrebbe non partire o ignorare le impostazioni.'),T('Salva comunque'),'bad',save)};
     },true)};
   const uploadAll=async fs=>{const box=$('#upl');
     for(const f of fs){box.innerHTML=meter(T('Carico {0}',f.name),0,'0%');
@@ -449,7 +451,7 @@ function filesView(v,sid){
 
 /* altro */
 function more(v,sid){const s=A.srv,lk=(h,ic,t,sub)=>`<a class="list-row" href="#/s/${enc(sid)}/${h}">${ic}<span class="grow"><b>${T(t)}</b><span class="sub">${T(sub)}</span></span></a>`;
-  v.innerHTML=`<div class="card">${[can('backups')&&lk('backups',I.box,'Backup','Copie di sicurezza del mondo e dei file'),can('schedules')&&lk('tasks',I.clock,'Pianificazioni','Riavvii, backup, comandi e annunci automatici'),can('console')&&lk('heavy',I.cpu||I.box,'Chunk pesanti','Trova farm e macchine che fanno laggare'),s.plugins&&can('files')&&lk('plugins',I.puzzle,s.type==='fabric'?'Mod':'Plugin','Installa e aggiorna da Modrinth'),s.jar_updates&&can('settings')&&lk('updates',I.up,'Aggiornamenti','Nuove build e nuove versioni di Minecraft'),can('console')&&lk('crash',I.alert,'Diagnosi dei crash','Perché il server si è fermato e come rimediare'),s.plugins&&lk('map',I.map,'Mappa del mondo (BlueMap)','Mappa 3D con BlueMap, dentro il pannello'),can('settings')&&lk('settings',I.gear,'Impostazioni','Gioco, memoria, Java, aggiornamenti, Discord')].filter(Boolean).join('')||`<div class="empty">${T('Nessuna altra sezione per il tuo account')}</div>`}</div>
+  v.innerHTML=`<div class="card">${[can('backups')&&lk('backups',I.box,'Backup','Copie di sicurezza del mondo e dei file'),can('schedules')&&lk('tasks',I.clock,'Pianificazioni','Riavvii, backup, comandi e annunci automatici'),can('console')&&lk('heavy',I.cpu||I.box,'Chunk pesanti','Trova farm e macchine che fanno laggare'),s.plugins&&can('files')&&lk('plugins',I.puzzle,s.type==='fabric'?'Mod':'Plugin','Installa e aggiorna da Modrinth'),s.jar_updates&&can('settings')&&lk('updates',I.up,'Aggiornamenti','Nuove build e nuove versioni di Minecraft'),can('console')&&lk('crash',I.alert,'Diagnosi dei crash','Perché il server si è fermato e come rimediare'),s.plugins&&lk('map',I.map,'Mappa del mondo (BlueMap)','Mappa 3D con BlueMap, dentro il pannello'),s.type==='velocity'&&A.me.admin&&lk('network',I.box,'Rete di server','Collega più server dietro questo proxy'),s.type!=='velocity'&&can('files')&&lk('worlds',I.map,'Mondi','Cambia, carica e scarica i mondi'),['paper','purpur','fabric'].includes(s.type)&&can('settings')&&lk('bedrock',I.people,'Giocatori Bedrock','Telefono, Xbox, Switch e PS con Geyser'),can('settings')&&lk('optimize',I.up,'Ottimizza','Meno lag su macchine piccole come la PS4'),s.plugins&&can('settings')&&lk('snapshots',I.restart,'Punti di ripristino','Torna a prima di un aggiornamento'),can('settings')&&lk('bridge',I.chat,'Chat su Discord','Collega la chat di gioco a un canale Discord'),can('console')&&lk('logs',I.file,'Cerca nei log','Chi ha detto cosa, chi è entrato, errori passati'),A.me.admin&&lk('activity',I.clock,'Registro attività','Chi ha fatto cosa su questo server'),can('settings')&&lk('settings',I.gear,'Impostazioni','Gioco, memoria, Java, aggiornamenti, Discord')].filter(Boolean).join('')||`<div class="empty">${T('Nessuna altra sezione per il tuo account')}</div>`}</div>
   <div class="card"><h2>${T('Informazioni')}</h2><div class="meta">${T('Tipo: {0}',esc(typeName(s.type)))} ${esc(s.version)}<br>${T('Porta: {0}',s.port)}<br>${T('Cartella: ')}<code>${esc(s.dir)}</code><br>${T('Utente di sistema: {0}',esc(s.user))}<br>${T('Codice: {0}',esc(s.id))}</div></div>`}
 
 function backupsView(v,sid){
@@ -788,10 +790,10 @@ function crashView(v,sid){
 function create(v){
   head(T('Nuovo server'),'#/');setNav(null);
   if(!A.me.admin){v.innerHTML=`<div class="card empty">${T('Solo gli amministratori possono creare server.')}</div>`;return}
-  const types=[['paper','Paper','Veloce, con i plugin'],['vanilla','Vanilla','Quello ufficiale'],['fabric','Fabric','Per le mod'],['purpur','Purpur','Paper con extra'],['import','Importa','Una cartella che hai già']];
+  const types=[['paper','Paper','Veloce, con i plugin'],['vanilla','Vanilla','Quello ufficiale'],['fabric','Fabric','Per le mod'],['purpur','Purpur','Paper con extra'],['modpack','Modpack','Da Modrinth, in un tocco'],['velocity','Velocity','Proxy: collega più server'],['import','Importa','Una cartella che hai già']];
   v.innerHTML=`<form id="cf" class="card"><h2>${T('Che server vuoi?')}</h2><div class="types">${types.map(([k,t,d],i)=>`<label><input type="radio" name="ty" value="${k}" ${i?'':'checked'}><b>${T(t)}</b>${T(d)}</label>`).join('')}</div>
     <label class="f"><span>${T('Nome')}</span><input type="text" id="cname" placeholder="${T('Survival con gli amici')}" maxlength="40" required></label>
-    <div id="cnew"><label class="f"><span>${T('Versione di Minecraft')}</span><select id="cver"><option>${T('Carico…')}</option></select></label>
+    <div id="cnew"><label class="f"><span>${T('Versione di Minecraft')}</span><select id="cver"><option>${T('Carico…')}</option></select></label><div id="cmp" hidden></div>
     <div class="grid2"><label class="f"><span>${T('Memoria')}</span><select id="cmem">${['1G','2G','3G','4G','6G','8G','12G','16G'].map(m=>`<option ${m==='2G'?'selected':''}>${m}</option>`).join('')}</select></label>
     <label class="f"><span>${T('Porta')}</span><input type="number" id="cport" placeholder="${T('automatica')}"></label></div>
     <div class="grid2"><label class="f"><span>${T('Giocatori massimi')}</span><input type="number" id="cmax" value="10"></label><label class="f"><span>MOTD</span><input type="text" id="cmotd" placeholder="${T('come il nome')}"></label></div>
@@ -802,12 +804,16 @@ function create(v){
     <button class="btn pri wide" style="margin-top:8px">${I.plus}${T('Crea il server')}</button><div id="cjob" style="margin-top:14px"></div></form>`;
   const loadV=async t=>{const s=$('#cver');s.innerHTML=`<option>${T('Carico…')}</option>`;try{const r=await api('/api/versions?type='+t);s.innerHTML=r.versions.map(x=>`<option>${esc(x)}</option>`).join('')}catch(e){s.innerHTML='<option value="">'+esc(e.message)+'</option>'}};
   const ty=()=>$('input[name=ty]:checked').value;
-  $$('input[name=ty]').forEach(r=>r.onchange=()=>{const imp=ty()==='import';$('#cnew').hidden=imp;$('#cimp').hidden=!imp;if(!imp)loadV(ty())});
+  $$('input[name=ty]').forEach(r=>r.onchange=()=>{const t=ty(),imp=t==='import',mp=t==='modpack';$('#cnew').hidden=imp;$('#cimp').hidden=!imp;
+    $('#cver').closest('label').hidden=mp;$('#cmp').hidden=!mp;$('#cmotd').closest('label').hidden=mp||t==='velocity';if(mp&&!$('#mpq'))modpackPicker($('#cmp'));if(mp){$('#cmem').value='6G'}
+    $('#ceula').closest('label').hidden=t==='velocity';if(!imp&&!mp)loadV(t)});
   loadV('paper');
   $('#cf').onsubmit=async e=>{e.preventDefault();const name=$('#cname').value.trim();
     if(ty()==='import')return act('/api/servers',{import:true,dir:$('#cdir').value,name,mem:$('#cimem').value},T('Server importato')).then(r=>location.hash='#/s/'+enc(r.id));
-    if(!$('#ceula').checked)return toast(T("Per creare un server bisogna accettare l'EULA"));
-    const r=await act('/api/servers',{name,type:ty(),version:$('#cver').value,mem:$('#cmem').value,port:+$('#cport').value||0,max_players:+$('#cmax').value||10,motd:$('#cmotd').value,eula:true,start:$('#cstart').checked});
+    if(!$('#ceula').checked&&ty()!=='velocity')return toast(T("Per creare un server bisogna accettare l'EULA"));
+    if(ty()==='modpack'&&!($('#cmp').dataset.project&&$('#mpver')&&$('#mpver').value))return toast(T('Scegli un modpack e la sua versione'));
+    const r=ty()==='modpack'?await act('/api/servers',{modpack:true,name,project:$('#cmp').dataset.project,title:$('#cmp').dataset.title,version:$('#mpver').value,mem:$('#cmem').value,port:+$('#cport').value||0,max_players:+$('#cmax').value||10,eula:true,start:$('#cstart').checked})
+      :await act('/api/servers',{name,type:ty(),version:$('#cver').value,mem:$('#cmem').value,port:+$('#cport').value||0,max_players:+$('#cmax').value||10,motd:$('#cmotd').value,eula:true,start:$('#cstart').checked});
     $('#cf button.pri').disabled=true;
     every(async()=>{const j=(await api('/api/jobs')).jobs.find(x=>x.id===r.job);if(!j)return;$('#cjob').innerHTML=jobsCard([j],T('Creazione'));
       if(j.status==='done'&&j.result)location.hash='#/s/'+enc(j.result);if(j.status==='error')$('#cf button.pri').disabled=false},1200)};
@@ -817,7 +823,7 @@ function create(v){
 function admin(v,tab){
   head(T('Pannello'),'#/');setNav(null);
   if(!A.me.admin){v.innerHTML=`<div class="card empty">${T('Solo per amministratori.')}</div>`;return}
-  const tabs=[['users','Utenti'],['check','Controllo'],['java','Java'],['offsite','Backup esterni'],['audit','Registro'],['panel','Pannello']];
+  const tabs=[['users','Utenti'],['check','Controllo'],['hw','Macchina'],['java','Java'],['offsite','Backup esterni'],['audit','Registro'],['panel','Pannello']];
   const top=`<div class="chips">${tabs.map(([k,l])=>`<a class="chip" href="#/admin/${k}" aria-pressed="${k===tab}" style="text-decoration:none;display:inline-flex;align-items:center;color:inherit">${T(l)}</a>`).join('')}</div>`;
   if(tab==='users'){const load=()=>api('/api/users').then(r=>{
       v.innerHTML=top+`<div class="card"><h2>${T('Utenti')}</h2>${r.users.map(u=>`<button class="list-row" data-u="${esc(u.name)}">${avatar(u.name)}<span class="grow"><b>${esc(u.name)}</b><span class="sub">${u.admin?T('Amministratore: può fare tutto'):Object.keys(u.servers).length?Object.keys(u.servers).map(id=>esc((r.servers.find(s=>s.id===id)||{name:id}).name)).join(', '):T('Nessun server')}</span></span>${u.admin?'<span class="tag">ADMIN</span>':''}</button>`).join('')}
@@ -844,12 +850,12 @@ function admin(v,tab){
       <p class="meta" style="margin-top:0">${r.uptime!=null?T('La macchina è accesa da {0}.',fmtUp(r.uptime)):''} ${T('Dopo un blackout o un riavvio, controlla qui che sia tutto a posto.')}</p>
       ${r.checks.map(c=>`<div class="list-row"><span class="chk ${c.ok?'ok':'bad'}">${c.ok?'✓':'!'}</span><span class="grow"><b>${esc(T(c.title))}</b><span class="sub">${esc(T(c.detail))}</span>${c.fix?`<span class="sub fix">${esc(T(c.fix))}</span>`:''}</span></div>`).join('')}
       <button class="btn wide" id="ckr" style="margin-top:10px">${T('Ricontrolla')}</button></div>`;$('#ckr').onclick=()=>admin(v,'check')})}
-  if(tab==='audit')return api('/api/audit').then(r=>{
-    v.innerHTML=top+`<div class="card audit"><h2>${T('Registro attività')}</h2>${r.entries.length?r.entries.map(e=>`<div class="list-row"><span class="grow"><b>${esc(e.user)}</b> · ${esc(e.action)}${e.server?` · <span class="tag">${esc(e.server)}</span>`:''}<span class="sub">${fmtT(e.t)}${e.detail?' · '+esc(e.detail):''}</span></span></div>`).join(''):`<div class="empty">${T('Ancora niente')}</div>`}</div>`});
+  if(tab==='audit')return auditAdmin(v,top);
+  if(tab==='hw')return hwAdmin(v,top);
   return api('/api/panel').then(r=>{
-    v.innerHTML=top+`<form class="card" id="pf"><h2>${T('Pannello')}</h2><label class="f"><span>${T('Nome del pannello')}</span><input type="text" id="ptitle" value="${esc(r.title)}" maxlength="40"></label><button class="btn pri wide">${T('Salva')}</button></form>
+    v.innerHTML=top+`<form class="card" id="pf"><h2>${T('Pannello')}</h2><label class="f"><span>${T('Nome del pannello')}</span><input type="text" id="ptitle" value="${esc(r.title)}" maxlength="40"></label><button class="btn pri wide">${T('Salva')}</button></form>${logoCard()}
       <div class="card"><h2>${T('Informazioni')}</h2><div class="meta">${T('Astral Panel {0}',esc(r.version))}<br>${T('Dati in ')}<code>${esc(r.data)}</code><br><a href="https://github.com/gigaastral/astral-panel" target="_blank" rel="noopener">${T('Progetto su GitHub')}</a></div></div>`;
-    const done=draft($('#pf'),'panel');
+    bindLogo(v);const done=draft($('#pf'),'panel');
     $('#pf').onsubmit=e=>{e.preventDefault();act('/api/panel',{title:$('#ptitle').value},T('Salvato')).then(r=>{done();A.me.title=r.title;paintBrand()})}});
 }
 function offsiteView(v,top){
@@ -916,7 +922,7 @@ function account(v){
   <div class="card"><h2>${T('Aspetto')}</h2>
     <div class="section-title">${T('Lingua')}</div><div class="chips">${Object.entries(L.LANGS).map(([k,n])=>`<button class="chip" data-lang="${k}" aria-pressed="${k===(L.lang||'it')}">${esc(n)}</button>`).join('')}</div>
     <div class="section-title">${T('Colore')}</div><div class="swatches">${Object.entries(L.ACCENTS).map(([k,n])=>`<button class="sw" data-acc="${k}" aria-pressed="${k===L.accent}" style="--h:${L.HUES[k]}"><i></i>${esc(T(n))}</button>`).join('')}</div>
-    </div>
+    ${themeCard()}</div>
   <form class="card" id="pwf"><h2>${T('Cambia password')}</h2><label class="f"><span>${T('Password attuale')}</span><input type="password" id="op" autocomplete="current-password" required></label>
   <label class="f"><span>${T('Nuova password')}</span><input type="password" id="np" autocomplete="new-password" minlength="8" required></label><button class="btn pri wide">${T('Cambia password')}</button></form>
   <div class="card"><h2>${T('App sul telefono')}</h2>${window.AstralApp?`<p class="meta" style="margin-top:0">${T("Stai usando l'app Android.")}</p><button class="btn wide" id="chg">${T('Collega un altro pannello')}</button>${window.AstralApp.forgetPanel?`<button class="btn wide" id="fgt" style="margin-top:10px">${T('Scollega questo pannello')}</button><p class="meta">${T("Esci e fa dimenticare all'app questo indirizzo.")}</p>`:''}`:`<p class="meta" style="margin-top:0">${T("Su Android puoi usare l'app Astral Panel, oppure dal browser: menu ⋮ › «Installa app». Su iPhone: Condividi › «Aggiungi alla schermata Home».")}</p>`}</div>
@@ -936,7 +942,7 @@ function account(v){
       el.querySelector('#tfcp').onclick=()=>copyText(r.secret);
       el.querySelector('#tff').onsubmit=e=>{e.preventDefault();act('/api/me',{totp:'enable',code:el.querySelector('#tfc').value},T('Accesso a due fattori attivo')).then(()=>{closeSheet();A.me.totp=true;render()})}})).catch(e=>toast(e.message)));
   off&&(off.onclick=()=>askPw(T('Disattivare l\'accesso a due fattori?'),pw=>act('/api/me',{totp:'disable',password:pw},T('Disattivato')).then(()=>{closeSheet();A.me.totp=false;render()})));
-  bindPush(v);
+  bindPush(v);bindTheme(v);
   $$('[data-lang]',v).forEach(b=>b.onclick=()=>{L.setLang(b.dataset.lang);render()});
   $$('[data-acc]',v).forEach(b=>b.onclick=()=>{L.setAccent(b.dataset.acc);$$('[data-acc]',v).forEach(x=>x.setAttribute('aria-pressed',x===b))});
   $('#pwf').onsubmit=e=>{e.preventDefault();act('/api/me',{old_password:$('#op').value,new_password:$('#np').value},T('Password cambiata')).then(()=>{$('#op').value=$('#np').value=''})};
@@ -965,4 +971,322 @@ function showInvite(tok){clearTimers();$('#login').hidden=true;$('#main').hidden
       box.remove();location.hash='#/';await boot()}catch(err){$('#ierr').hidden=false;$('#ierr').textContent=err.message}}})}
 const INV=location.hash.match(/^#\/invite\/([\w-]+)/);
 (L.lang?Promise.resolve():pickLang()).then(()=>INV?showInvite(INV[1]):boot()).catch(()=>showLogin());
+
+/* Pagine aggiunte nella versione 15: Bedrock, ottimizzazione, punti di ripristino, mondi, ricerca nei log,
+   votazioni, ponte Discord, rete Velocity, registro, inventari, hardware, speedtest, modpack, editor avanzato. */
+
+const srvBase=sid=>`/api/servers/${enc(sid)}`;
+const jobsBox=(kinds)=>every(()=>api('/api/jobs').then(r=>{const j=$('#jobs');j&&(j.innerHTML=jobsCard(r.jobs.filter(x=>kinds.includes(x.kind)&&(!A.srv||!x.server||x.server===A.srv.id))))}).catch(()=>{}),2000);
+
+/* ---------- Bedrock (Geyser + Floodgate) ---------- */
+function bedrockView(v,sid){
+  const load=()=>api(srvBase(sid)+'/bedrock').then(b=>{
+    if(!b.supported){v.innerHTML=`<div class="card empty">${T('Bedrock funziona con server Paper, Purpur e Fabric.')}</div>`;return}
+    const step=(n,ok,t,d)=>`<div class="list-row"><span class="chk ${ok?'ok':''}">${ok?'✓':n}</span><span class="grow"><b>${T(t)}</b><span class="sub">${d}</span></span></div>`;
+    v.innerHTML=`<div id="jobs"></div><div class="card"><h2>${T('Giocatori Bedrock')}</h2>
+      <p class="meta" style="margin-top:0">${T('Con Geyser e Floodgate entrano anche gli amici con Minecraft Bedrock: telefono, tablet, Xbox, Switch e PlayStation, senza account Java.')}</p>
+      ${step(1,b.geyser&&b.floodgate,'Installa Geyser e Floodgate',b.geyser&&b.floodgate?esc(b.geyser+' · '+b.floodgate):T('Li scarico da Modrinth'))}
+      ${step(2,b.ready,'Configura Geyser',b.config?T('Porta Bedrock {0} (UDP), accesso con Floodgate',b.port):T('Il file di Geyser compare dopo il primo avvio con il plugin'))}
+      ${step(3,false,'Apri la porta sul router',T('Sul router: porta {0}, protocollo UDP, verso questa macchina',b.port))}
+      <div class="grid2" style="margin-top:12px">${!(b.geyser&&b.floodgate)?`<button class="btn pri" id="bi" style="grid-column:1/-1">${I.down}${T('Installa')}</button>`
+        :b.config?`<button class="btn ${b.ready?'':'pri'}" id="bc" style="grid-column:1/-1">${I.gear}${T(b.ready?'Riapplica la configurazione':'Configura adesso')}</button>`:''}</div>
+      ${b.geyser&&b.floodgate&&!b.config?`<div class="note">${T('Riavvia il server: al primo avvio Geyser crea la sua configurazione, poi torna qui.')}</div>`:''}
+      ${b.ready&&b.running?`<div class="note">${T('Fatto. Riavvia il server per applicare le modifiche.')}</div>`:''}</div>
+      <div class="card"><h2>${T('Come entrano gli amici')}</h2><div class="meta">${T('In Minecraft Bedrock: Gioca › Server › Aggiungi server. Indirizzo: lo stesso del server Java. Porta: {0}.',b.port)}<br>${T('I loro nomi in gioco iniziano con un punto, es. .Marco: usa quello per whitelist e op.')}<br>${T('Su Xbox, Switch e PlayStation i server esterni sono nascosti: servono app come BedrockTogether sul telefono.')}</div></div>`;
+    const bi=$('#bi');bi&&(bi.onclick=()=>act(srvBase(sid)+'/bedrock',{action:'install'},T('Installazione avviata')).then(r=>waitJob(r.job,load)));
+    const bc=$('#bc');bc&&(bc.onclick=()=>act(srvBase(sid)+'/bedrock',{action:'configure'},T('Geyser configurato')).then(load));
+  }).catch(e=>v.innerHTML=`<div class="card empty">${esc(e.message)}</div>`);
+  jobsBox(['update']);load();
+}
+
+/* ---------- Ottimizza per PS4 ---------- */
+function optimizeView(v,sid){
+  const paint=r=>{
+    v.innerHTML=`<div class="card"><h2>${T('Ottimizza il server')}</h2><p class="meta" style="margin-top:0">${T('Le stesse ottimizzazioni che abbiamo fatto a mano sulla PS4: meno lag dei mob, redstone più leggera, Java senza scatti. Scegli cosa applicare: prima faccio una copia, e puoi annullare.')}</p>
+      ${r.done?`<div class="note">${I.check} ${esc(r.done.map(T).join(' · '))}</div>`:''}
+      ${!r.supported_yaml?`<div class="note">${T('Per questo tipo di server posso ottimizzare solo Java e memoria.')}</div>`:''}
+      ${r.items.map(i=>`<label class="check opt ${i.done?'done':''}"><input type="checkbox" data-o="${esc(i.id)}" ${i.on&&!i.done?'checked':''} ${i.found?'':'disabled'}><span><b>${esc(T(i.title))}</b>${i.done?` <span class="tag">${T('già fatto')}</span>`:''}<small>${esc(T(i.why))}</small><small>${esc(i.file)}: ${i.found?esc(String(i.current))+' → '+esc(String(i.value)):T('impostazione non trovata (si crea al primo avvio)')}</small></span></label>`).join('')}
+      <button class="btn pri wide" id="oa" style="margin-top:10px">${I.check}${T('Applica le scelte')}</button>
+      ${r.undo?`<button class="btn wide" id="ou" style="margin-top:10px">${I.restart}${T("Annulla l'ultima ottimizzazione")}</button>`:''}
+      <p class="meta">${T('Le modifiche valgono dal prossimo riavvio del server.')}</p></div>`;
+    $('#oa').onclick=()=>{const ids=$$('[data-o]:checked',v).map(c=>c.dataset.o);if(!ids.length)return toast(T('Non hai scelto niente'));
+      act(srvBase(sid)+'/optimize',{ids},T('Ottimizzato: riavvia il server')).then(paint)};
+    const u=$('#ou');u&&(u.onclick=()=>confirm2(T('Annullare?'),T('Rimetto i file e le opzioni Java com\'erano prima dell\'ultima ottimizzazione.'),T('Annulla'),'pri',()=>act(srvBase(sid)+'/optimize',{action:'undo'}).then(paint)));
+  };
+  api(srvBase(sid)+'/optimize').then(paint).catch(e=>v.innerHTML=`<div class="card empty">${esc(e.message)}</div>`);
+}
+
+/* ---------- punti di ripristino ---------- */
+function snapshotsView(v,sid){
+  const load=()=>api(srvBase(sid)+'/snapshots').then(r=>{
+    v.innerHTML=`<div id="jobs"></div><div class="card"><h2>${T('Punti di ripristino')}</h2><p class="meta" style="margin-top:0">${T('Prima di ogni aggiornamento di Paper o dei plugin salvo plugin, configurazioni e jar del server (non il mondo). Se dopo un aggiornamento il server non parte, torni indietro qui.')}</p>
+      ${r.snapshots.length?r.snapshots.map(s=>`<button class="list-row" data-sn="${esc(s.name)}">${I.restart}<span class="grow"><b>${fmtT(s.t)}</b><span class="sub">${esc(T(s.reason||''))}</span><span class="sub">${esc(s.version||'')}${s.build?' · build '+esc(String(s.build)):''} · ${T('{0} plugin',s.files)} · ${fmtB(s.size)}</span></span></button>`).join(''):`<div class="empty">${T('Ancora nessuno: si crea da solo al prossimo aggiornamento')}</div>`}
+      <button class="btn wide" id="snn" style="margin-top:10px">${I.plus}${T('Crea un punto adesso')}</button></div>`;
+    $('#snn').onclick=()=>act(srvBase(sid)+'/snapshots',{action:'create'},T('Punto di ripristino creato')).then(load);
+    $$('[data-sn]',v).forEach(b=>b.onclick=()=>{const s=r.snapshots.find(x=>x.name===b.dataset.sn);
+      confirm2(T('Tornare a questo punto?'),T('Rimetto plugin, configurazioni e versione del server come erano il {0}. I plugin aggiunti dopo li sposto da parte, il mondo non cambia. Il server deve essere spento.',fmtT(s.t)),T('Torna indietro'),'pri',
+        ()=>act(srvBase(sid)+'/snapshots',{name:s.name}).then(x=>waitJob(x.job,load)))});
+  });
+  jobsBox(['restore']);load();
+}
+
+/* ---------- mondi ---------- */
+function worldsView(v,sid){
+  const B=srvBase(sid)+'/worlds';
+  const load=()=>api(B).then(r=>{
+    v.innerHTML=`<div id="jobs"></div><div class="card"><h2>${T('Mondi')}</h2>${r.worlds.map(w=>`<button class="list-row" data-w="${esc(w.name)}">${I.map}<span class="grow"><b>${esc(w.name)}</b><span class="sub">${w.missing?T('si crea al prossimo avvio'):fmtB(w.size)+(w.dims.length?' · '+T('con Nether e End'):'')}</span></span>${w.current?`<span class="tag">${T('attivo')}</span>`:''}</button>`).join('')}
+      <div class="grid2" style="margin-top:12px"><button class="btn" id="wnew">${I.plus}${T('Mondo nuovo')}</button><label class="btn">${I.up}${T('Carica uno zip')}<input type="file" id="wup" accept=".zip" hidden></label></div>
+      <div id="wupl"></div><p class="meta">${T('Il cambio di mondo vale dal prossimo riavvio. Il mondo vecchio resta salvato: puoi tornarci quando vuoi.')}</p></div>`;
+    $('#wnew').onclick=()=>sheet(`<h3>${T('Mondo nuovo')}</h3><form id="wnf"><label class="f"><span>${T('Nome della cartella')}</span><input type="text" id="wnn" placeholder="mondo_nuovo" autocapitalize="off" required></label>
+      <label class="f"><span>${T('Seed (facoltativo)')}</span><input type="text" id="wns" autocapitalize="off"></label><div class="grid2"><button type="button" class="btn" data-close>${T('Annulla')}</button><button class="btn pri">${T('Crea')}</button></div></form>`,el=>{
+      el.querySelector('#wnf').onsubmit=e=>{e.preventDefault();act(B,{action:'new',name:el.querySelector('#wnn').value.trim(),seed:el.querySelector('#wns').value.trim()},T('Fatto: riavvia il server per generarlo')).then(()=>{closeSheet();load()})}});
+    $('#wup').onchange=e=>{const f=e.target.files[0];if(!f)return;const box=$('#wupl'),name=f.name.replace(/\.zip$/i,'').replace(/[^\w-]/g,'_').slice(0,40)||'mondo';
+      const x=new XMLHttpRequest();x.open('POST',`${srvBase(sid)}/files/upload?path=&name=${enc('.astral-'+f.name.replace(/[^\w.-]/g,'_'))}`);x.setRequestHeader('X-Astral','1');
+      x.upload.onprogress=ev=>{if(ev.total)box.innerHTML=meter(T('Carico {0}',f.name),100*ev.loaded/ev.total,Math.round(100*ev.loaded/ev.total)+'%')};
+      x.onload=()=>{box.innerHTML='';if(x.status!==200)return toast(T('Caricamento non riuscito'));
+        act(B,{action:'import',zip:'.astral-'+f.name.replace(/[^\w.-]/g,'_'),name}).then(r=>waitJob(r.job,load))};
+      x.onerror=()=>{box.innerHTML='';toast(T('Caricamento interrotto'))};x.send(f)};
+    $$('[data-w]',v).forEach(b=>b.onclick=()=>{const w=r.worlds.find(x=>x.name===b.dataset.w);
+      sheet(`<h3>${esc(w.name)}</h3><p>${w.current?T('È il mondo attivo.'):T('Salvato, non attivo.')}</p><div style="display:grid;gap:10px">
+        ${w.current?'':`<button class="btn pri" id="wsw">${T('Usa questo mondo')}</button>`}
+        ${w.missing?'':`<button class="btn" id="wex">${I.down}${T('Scarica come zip')}</button>`}
+        ${w.current?'':`<button class="btn bad" id="wdel">${T('Elimina')}</button>`}<button class="btn" data-close>${T('Chiudi')}</button></div>`,el=>{
+        const q=id=>el.querySelector(id);
+        q('#wsw')&&(q('#wsw').onclick=()=>act(B,{action:'switch',name:w.name},T('Fatto: vale dal prossimo riavvio')).then(()=>{closeSheet();load()}));
+        q('#wex')&&(q('#wex').onclick=()=>{closeSheet();act(B,{action:'export',name:w.name}).then(r=>waitJob(r.job,j=>{location.href=`${B}/download?f=${enc(j.result)}`}))});
+        q('#wdel')&&(q('#wdel').onclick=()=>confirm2(T('Eliminare {0}?',w.name),T('Il mondo sparisce per sempre (anche Nether ed End). Se ti serve, scaricalo prima.'),T('Elimina'),'bad',()=>act(B,{action:'delete',name:w.name},T('Eliminato')).then(load)))})});
+  });
+  jobsBox(['world']);load();
+}
+
+/* ---------- ricerca nei log ---------- */
+function logsView(v,sid){
+  v.innerHTML=`<div class="card"><h2>${T('Cerca nei log')}</h2><form id="lf"><label class="f"><span>${T('Parola o frase')}</span><input type="search" id="lq" placeholder="${T('es. diamanti')}"></label>
+    <div class="grid2"><label class="f"><span>${T('Giocatore')}</span><input type="text" id="lp" maxlength="16" autocapitalize="off"></label><label class="f"><span>${T('Tipo')}</span><select id="lk"><option value="">${T('Tutto')}</option><option value="chat">${T('Chat')}</option><option value="join">${T('Entrate e uscite')}</option><option value="error">${T('Errori e avvisi')}</option></select></label></div>
+    <div class="grid2"><label class="f"><span>${T('Dal giorno')}</span><input type="date" id="lfrom"></label><label class="f"><span>${T('Al giorno')}</span><input type="date" id="lto"></label></div>
+    <button class="btn pri wide">${T('Cerca')}</button></form><p class="meta" id="linfo"></p></div><div class="card" id="lres" hidden></div>`;
+  api(srvBase(sid)+'/logs').then(d=>{$('#linfo').textContent=d.files?T('{0} file di log, dal {1} al {2}',d.files,d.first,d.last):T('Ancora nessun log')}).catch(()=>{});
+  $('#lf').onsubmit=e=>{e.preventDefault();const q={q:$('#lq').value.trim(),player:$('#lp').value.trim(),kind:$('#lk').value,from:$('#lfrom').value,to:$('#lto').value};
+    if(!q.q&&!q.player&&!q.kind)return toast(T('Scrivi cosa cercare'));
+    const box=$('#lres');box.hidden=false;box.innerHTML=`<div class="empty"><span class="spin"></span></div>`;
+    api(srvBase(sid)+'/logs?'+new URLSearchParams(q)).then(r=>{
+      box.innerHTML=`<h2>${T('{0} risultati',r.hits.length)}${r.more?' <small>'+T('(mostro i primi)')+'</small>':''}</h2>`+(r.hits.length?r.hits.map(h=>`<div class="logline"><span class="tag">${esc(h.day)}</span> <code>${esc(h.line)}</code></div>`).join(''):`<div class="empty">${T('Niente trovato')}</div>`)})
+      .catch(er=>box.innerHTML=`<div class="empty">${esc(er.message)}</div>`)};
+}
+
+/* ---------- votazioni ---------- */
+function pollsView(v,sid){
+  v.innerHTML=playerTabs(sid,'polls')+`<div id="pnow"></div><form class="card" id="pf"><h2>${T('Nuova votazione')}</h2>
+    <label class="f"><span>${T('Domanda')}</span><input type="text" id="pq" maxlength="120" placeholder="${T('es. Giorno o notte?')}" required></label>
+    <div id="popts">${[1,2].map(i=>`<label class="f"><span>${T('Risposta {0}',i)}</span><input type="text" class="popt" maxlength="40"></label>`).join('')}</div>
+    <button type="button" class="btn sm" id="padd">${I.plus}${T('Altra risposta')}</button>
+    <label class="f" style="margin-top:10px"><span>${T('Durata')}</span><select id="pmin">${[[1,'1 minuto'],[2,'2 minuti'],[5,'5 minuti'],[15,'15 minuti'],[60,'1 ora'],[1440,'1 giorno']].map(([m,l])=>`<option value="${m}" ${m===5?'selected':''}>${T(l)}</option>`).join('')}</select></label>
+    <button class="btn pri wide">${T('Avvia la votazione')}</button><p class="meta">${T('Compare in chat: i giocatori votano toccando la risposta o scrivendo !vota 1, !vota 2…')}</p></form><div class="card" id="pold"></div>`;
+  $('#padd').onclick=()=>{const n=$$('.popt',v).length;if(n>=6)return;$('#popts').insertAdjacentHTML('beforeend',`<label class="f"><span>${T('Risposta {0}',n+1)}</span><input type="text" class="popt" maxlength="40"></label>`)};
+  const bar=(p)=>{const c=p.counts,tot=c.reduce((a,b)=>a+b,0)||1;return p.options.map((o,i)=>meter(o,100*c[i]/tot,T('{0} voti',c[i]))).join('')};
+  const load=()=>api(srvBase(sid)+'/polls').then(r=>{const open=r.polls.find(p=>p.open);
+    $('#pnow').innerHTML=open?`<div class="card"><h2>${esc(open.q)} <small>${T('chiude {0}',fmtT(open.ends))}</small></h2>${bar(open)}<p class="meta">${open.voters.length?T('Hanno votato: {0}',esc(open.voters.join(', '))):T('Ancora nessun voto')}</p><button class="btn wide" id="pcl">${T('Chiudi adesso')}</button></div>`:'';
+    $('#pf').hidden=!!open;
+    const old=r.polls.filter(p=>!p.open);
+    $('#pold').innerHTML=`<h2>${T('Votazioni passate')}</h2>`+(old.length?old.map(p=>`<div class="pollold"><b>${esc(p.q)}</b> <span class="meta">${fmtT(p.ends)} · ${esc(p.by)}</span>${bar(p)}</div>`).join(''):`<div class="empty">${T('Ancora nessuna')}</div>`);
+    const c=$('#pcl');c&&(c.onclick=()=>act(srvBase(sid)+'/polls',{action:'close'},T('Votazione chiusa')).then(load));
+    if(!r.running&&!open)$('#pf').querySelector('.meta').textContent=T('Il server è spento: accendilo per fare una votazione.')});
+  $('#pf').onsubmit=e=>{e.preventDefault();act(srvBase(sid)+'/polls',{q:$('#pq').value,options:$$('.popt',v).map(i=>i.value.trim()).filter(Boolean),minutes:+$('#pmin').value},T('Votazione avviata')).then(()=>{$('#pq').value='';$$('.popt',v).forEach(i=>i.value='');load()})};
+  every(load,4000);
+}
+
+/* ---------- ponte Discord ---------- */
+function bridgeView(v,sid){
+  const B=srvBase(sid)+'/bridge';
+  api(B).then(b=>{
+    v.innerHTML=`<form class="card" id="bf"><h2>${T('Chat collegata a Discord')}</h2><p class="meta" style="margin-top:0">${T('Quello che scrivete in gioco compare in un canale Discord, e quello che scrivete nel canale compare in gioco.')}</p>
+      <label class="check"><input type="checkbox" id="ben" ${b.enabled?'checked':''}><span>${T('Collegamento attivo')}</span></label>
+      <label class="f"><span>${T('Token del bot')}</span><input type="password" id="btok" autocomplete="off" placeholder="${b.token?T('salvato: lascia vuoto per non cambiarlo'):T('incolla qui il token')}"></label>
+      <label class="f"><span>${T('ID del canale')}</span><input type="text" id="bch" inputmode="numeric" value="${esc(b.channel)}" placeholder="123456789012345678"></label>
+      <div class="grid2"><button type="button" class="btn" id="btest">${T('Prova')}</button><button class="btn pri">${T('Salva')}</button></div>
+      ${b.token?`<button type="button" class="btn wide bad" id="bfg" style="margin-top:10px">${T('Dimentica il token')}</button>`:''}</form>
+      <div class="card"><h2>${T('Come si fa (una volta sola)')}</h2><ol class="meta steps">
+        <li>${T('Vai su discord.com/developers/applications › New Application, dagli un nome.')}</li>
+        <li>${T('Nella sezione Bot: Reset Token e copia il token. Più sotto attiva «Message Content Intent».')}</li>
+        <li>${T('In OAuth2 › URL Generator spunta «bot», poi i permessi View Channels, Send Messages e Read Message History. Apri il link e aggiungi il bot al tuo server Discord.')}</li>
+        <li>${T('In Discord: Impostazioni › Avanzate › Modalità sviluppatore. Poi tasto destro sul canale › Copia ID.')}</li>
+        <li>${T('Incolla token e ID qui sopra, premi Prova e poi Salva.')}</li></ol><p class="meta">${T('Il token resta solo sul server: nessuno lo può rileggere dal pannello.')}</p></div>`;
+    const body=()=>({enabled:$('#ben').checked,token:$('#btok').value.trim(),channel:$('#bch').value.trim()});
+    $('#btest').onclick=()=>act(B,{...body(),action:'test'}).then(r=>toast(T('Funziona: il bot {0} ha scritto nel canale',r.bot)));
+    $('#bf').onsubmit=e=>{e.preventDefault();act(B,body(),T('Salvato')).then(()=>bridgeView(v,sid))};
+    const f=$('#bfg');f&&(f.onclick=()=>act(B,{...body(),enabled:false,forget:true},T('Token dimenticato')).then(()=>bridgeView(v,sid)));
+  }).catch(e=>v.innerHTML=`<div class="card empty">${esc(e.message)}</div>`);
+}
+
+/* ---------- rete Velocity ---------- */
+function networkView(v,sid){
+  const B=srvBase(sid)+'/network';
+  api(B).then(r=>{let order=[...r.order];
+    const paint=()=>{const rows=[...order.map(id=>r.backends.find(b=>b.id===id)).filter(Boolean),...r.backends.filter(b=>!order.includes(b.id))];
+      v.innerHTML=`<div class="card"><h2>${T('Rete di server')}</h2><p class="meta" style="margin-top:0">${T('Gli amici entrano da questo proxy (porta {0}) e con /server passano da un mondo all\'altro. Il primo della lista è quello dove arrivano.',r.port)}</p>
+        ${rows.map(b=>`<div class="list-row">${I.box}<span class="grow"><b>${esc(b.name)}</b><span class="sub">/server ${esc(b.short)} · ${esc(typeName(b.type))} · ${T('porta {0}',b.port)}${b.same_port?' · '+T('stessa porta del proxy!'):''}${b.supported?'':' · '+T('serve Paper o Purpur')}</span></span>
+          ${order.includes(b.id)&&order.indexOf(b.id)>0?`<button class="btn sm" data-up="${esc(b.id)}" aria-label="${T('Su')}">▲</button>`:''}
+          <label class="switch"><input type="checkbox" data-bk="${esc(b.id)}" ${order.includes(b.id)?'checked':''} ${b.supported?'':'disabled'}><i></i></label></div>`).join('')||`<div class="empty">${T('Crea prima almeno un server Paper')}</div>`}
+        <label class="check" style="margin-top:10px"><input type="checkbox" id="non" ${r.online?'checked':''}><span>${T('Solo account originali (online mode)')}<small>${T('Lascialo spento se ci sono amici con account non originali')}</small></span></label>
+        <button class="btn pri wide" id="nap">${T('Applica')}</button>
+        <p class="meta">${T('Applicando: imposto il proxy, attivo il collegamento sicuro (modern forwarding) sui server scelti e li metto in offline mode, così si entra solo passando dal proxy. Poi riavvia proxy e server. Dai al proxy la porta 25565 e agli altri porte diverse (25566, 25567…) che NON vanno aperte sul router.')}</p></div>`;
+      $$('[data-bk]',v).forEach(c=>c.onchange=()=>{order=c.checked?[...order,c.dataset.bk]:order.filter(x=>x!==c.dataset.bk);paint()});
+      $$('[data-up]',v).forEach(b=>b.onclick=()=>{const i=order.indexOf(b.dataset.up);[order[i-1],order[i]]=[order[i],order[i-1]];paint()});
+      $('#nap').onclick=()=>act(B,{order,online:$('#non').checked}).then(x=>{r=x;order=[...x.order];paint();
+        toast(x.result.missing.length?T('Fatto. Per {0} manca config/paper-global.yml: accendili una volta e premi di nuovo Applica.',x.result.missing.join(', ')):T('Fatto: riavvia il proxy e i server'))})};
+    paint()}).catch(e=>v.innerHTML=`<div class="card empty">${esc(e.message)}</div>`);
+}
+
+/* ---------- registro attività ---------- */
+const AUDIT_LABELS={'login':'Accesso','login:fail':'Password sbagliata','power:start':'Avvio','power:stop':'Spegnimento','power:restart':'Riavvio','power:kill':'Arresto forzato',
+  'console':'Comando in console','files:write':'File modificato','files:delete':'File eliminato','files:upload':'File caricato','files:rename':'File rinominato',
+  'settings':'Impostazioni cambiate','backup':'Backup','backup:restore':'Ripristino backup','plugin:install':'Plugin installato','plugins:update':'Plugin aggiornati',
+  'server:create':'Server creato','server:delete':'Server eliminato','user':'Utente modificato','speedtest':'Speedtest','optimize:apply':'Ottimizzazione','optimize:undo':'Ottimizzazione annullata',
+  'snapshot:restore':'Torna al punto di ripristino','bedrock:install':'Installazione Bedrock','world:switch':'Cambio mondo','world:new':'Mondo nuovo','world:delete':'Mondo eliminato','world:import':'Mondo caricato',
+  'network':'Rete di server','bridge':'Ponte Discord','poll:create':'Votazione','poll:close':'Votazione chiusa','inventory:clear':'Inventario svuotato','inventory:restore':'Inventario ripristinato','players':'Giocatori','logo':'Logo del pannello'};
+const auditLabel=a=>T(AUDIT_LABELS[a]||AUDIT_LABELS[String(a).split(':')[0]]||a);
+function auditList(entries,servers){return entries.length?entries.map(e=>`<div class="list-row">${avatar(e.user||'?')}<span class="grow"><b>${esc(e.user)}</b> · ${esc(auditLabel(e.action))}${e.server?` <span class="tag">${esc((servers.find(s=>s.id===e.server)||{name:e.server}).name)}</span>`:''}<span class="sub">${fmtT(e.t)}${e.ip?' · '+esc(e.ip):''}</span>${e.detail?`<span class="sub"><code>${esc(String(e.detail).slice(0,200))}</code></span>`:''}</span></div>`).join(''):`<div class="empty">${T('Niente trovato')}</div>`}
+function auditAdmin(v,top){
+  let F={user:'',server:'',q:'',kind:''},last=[],before=0,S=[];
+  const load=(more)=>api('/api/audit?'+new URLSearchParams({...F,before:more?before:0})).then(r=>{S=r.servers;
+    if(!$('#af')){v.innerHTML=top+`<div class="card"><h2>${T('Registro attività')}</h2><form id="af" class="grid2"><select id="au"><option value="">${T('Tutti gli utenti')}</option>${r.users.map(u=>`<option>${esc(u)}</option>`).join('')}</select>
+      <select id="as"><option value="">${T('Tutti i server')}</option>${r.servers.map(s=>`<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('')}</select>
+      <select id="ak"><option value="">${T('Tutte le azioni')}</option>${[['power','Accensioni e spegnimenti'],['console','Comandi'],['files','File'],['settings','Impostazioni'],['plugin','Plugin'],['backup','Backup'],['login','Accessi'],['user','Utenti']].map(([k,l])=>`<option value="${k}">${T(l)}</option>`).join('')}</select>
+      <input type="search" id="aq" placeholder="${T('Cerca')}"></form><div id="al"></div><button class="btn wide" id="amore" style="margin-top:10px">${T('Più vecchie')}</button></div>`;
+      const ch=()=>{F={user:$('#au').value,server:$('#as').value,kind:$('#ak').value,q:$('#aq').value.trim()};load()};
+      ['#au','#as','#ak'].forEach(i=>$(i).onchange=ch);let tm;$('#aq').oninput=()=>{clearTimeout(tm);tm=setTimeout(ch,350)};$('#amore').onclick=()=>load(true)}
+    last=more?last.concat(r.entries):r.entries;before=last.length?last[last.length-1].t:0;
+    $('#al').innerHTML=auditList(last,S);$('#amore').hidden=r.entries.length<150});
+  return load();
+}
+function activityView(v,sid){
+  api(srvBase(sid)+'/audit').then(r=>{v.innerHTML=`<div class="card"><h2>${T('Chi ha fatto cosa')}</h2>${auditList(r.entries,[{id:sid,name:A.srv.name}])}</div>`})
+    .catch(e=>v.innerHTML=`<div class="card empty">${esc(e.message)}</div>`);
+}
+
+/* ---------- inventari ---------- */
+const MC_ICON=id=>{const c=[...id].reduce((a,ch)=>(a*31+ch.charCodeAt(0))%360,7);return `hsl(${c} 55% 55%)`};
+function itemCell(it){if(!it)return '<div class="slot"></div>';
+  const nm=it.name||it.id.replace(/_/g,' '),e=Object.entries(it.ench||{});
+  return `<div class="slot full" title="${esc(nm+(e.length?' ('+e.map(([k,l])=>k.replace(/_/g,' ')+' '+l).join(', ')+')':''))}"><i style="background:${MC_ICON(it.id)}"></i><span>${esc(nm.slice(0,14))}</span>${it.count>1?`<b>${it.count}</b>`:''}${e.length?'<em>✦</em>':''}</div>`}
+function showInventory(sid,uuid,name){
+  const B=srvBase(sid)+'/inventory';
+  sheet(`<h3>${esc(name)}</h3><div id="invb"><div class="empty"><span class="spin"></span></div></div>`,null,true);
+  const load=()=>api(B+'?uuid='+enc(uuid)).then(p=>{const S=p.slots||{},g=i=>S[i];
+    const armor=[103,102,101,100].map(i=>itemCell(g(i))).join('')+itemCell(g(-106));
+    const ender=Array.from({length:27},(_,i)=>itemCell((p.ender||{})[i])).join('');
+    $('#invb').innerHTML=`<div class="statgrid"><div><b>${p.health}/20</b><span>${T('Salute')}</span></div><div><b>${p.food}/20</b><span>${T('Fame')}</span></div><div><b>${p.xp}</b><span>${T('Livello')}</span></div><div><b>${esc(T(p.mode))}</b><span>${T('Modalità')}</span></div></div>
+      <p class="meta">${T('Posizione: {0} nel {1}',p.pos.map(Math.round).join(' '),esc(p.dim))} · ${p.online?T('online: dati di adesso'):T('salvato {0}',fmtT(p.saved))} <button class="btn sm" id="itp">${I.copy}TP</button></p>
+      <div class="section-title">${T('Armatura e seconda mano')}</div><div class="inv armor">${armor}</div>
+      <div class="section-title">${T('Inventario')}</div><div class="inv">${Array.from({length:27},(_,i)=>itemCell(g(i+9))).join('')}</div>
+      <div class="inv hotbar">${Array.from({length:9},(_,i)=>itemCell(g(i))).join('')}</div>
+      <div class="section-title">${T('Ender chest')}</div><div class="inv">${ender}</div>
+      ${can('players')?`<div class="grid2" style="margin-top:14px"><button class="btn bad" data-cl="inventory">${T("Svuota l'inventario")}</button><button class="btn bad" data-cl="ender">${T("Svuota l'ender chest")}</button></div>
+      ${can('backups')?`<button class="btn wide" id="irs" style="margin-top:10px">${I.restart}${T('Ripristina da un backup')}</button>`:''}`:''}
+      <button class="btn wide" style="margin-top:10px" data-close>${T('Chiudi')}</button>`;
+    $('#itp').onclick=()=>copyText(`/tp @s ${p.pos.join(' ')}`).then(()=>toast(T('Comando copiato')));
+    $$('[data-cl]').forEach(b=>b.onclick=()=>confirm2(T('Svuotare?'),T('Gli oggetti di {0} spariscono. Puoi recuperarli solo da un backup.',name),T('Svuota'),'bad',()=>act(B,{uuid,action:'clear',what:b.dataset.cl},T('Svuotato')).then(()=>showInventory(sid,uuid,name))));
+    const rs=$('#irs');rs&&(rs.onclick=()=>api(srvBase(sid)+'/backups').then(r=>sheet(`<h3>${T('Ripristina {0}',esc(name))}</h3><p>${T('Rimetto inventario, ender chest e posizione com\'erano nel backup. Il giocatore deve essere offline.')}</p>
+      ${r.backups.slice(0,20).map(b=>`<button class="list-row" data-bk="${esc(b.name)}">${I.box}<span class="grow"><b>${fmtT(b.time)}</b><span class="sub">${fmtB(b.size)}</span></span></button>`).join('')||`<div class="empty">${T('Nessun backup')}</div>`}<button class="btn wide" data-close>${T('Annulla')}</button>`,el=>
+      $$('[data-bk]',el).forEach(x=>x.onclick=()=>act(B,{uuid,action:'restore',backup:x.dataset.bk},T('Inventario ripristinato')).then(()=>showInventory(sid,uuid,name))),true)));
+  }).catch(e=>$('#invb').innerHTML=`<div class="empty">${esc(e.message)}</div><button class="btn wide" data-close>${T('Chiudi')}</button>`);
+  load();
+}
+
+/* ---------- hardware e speedtest (amministrazione) ---------- */
+function hwAdmin(v,top){
+  v.innerHTML=top+`<div id="jobs"></div><div class="card"><h2>${T('Macchina')}</h2><div id="hwm"><span class="spin"></span></div></div>
+    <div class="card"><h2>${T('Andamento')}</h2><div class="chips"><button class="chip" data-m="0" aria-pressed="true">${T('Temperatura')}</button><button class="chip" data-m="1" aria-pressed="false">CPU</button><button class="chip" data-m="2" aria-pressed="false">${T('Disco')}</button><span style="flex:1"></span><button class="chip" data-r="6" aria-pressed="true">${T('6 ore')}</button><button class="chip" data-r="24" aria-pressed="false">${T('24 ore')}</button></div><svg class="chart" id="chart"></svg><div class="meta" id="chartnote"></div></div>
+    <div class="card"><h2>${T('Velocità di Internet')}</h2><p class="meta" style="margin-top:0">${T('Misura dalla macchina del server (non dal tuo telefono), verso Cloudflare. Usa circa 300 MB di traffico.')}</p><div id="spl"></div><button class="btn pri wide" id="spgo">${T('Fai uno speedtest')}</button></div>`;
+  let hist=[];const go=bindChart(v,()=>hist,[{idx:1,unit:'°',min:40,fmt:x=>x.toFixed(0)+' °C'},{idx:2,unit:'%',min:10,fmt:x=>x.toFixed(0)+'%'},{idx:3,unit:'',min:1,fmt:x=>x.toFixed(1)+' MB/s'}]);
+  const sp=()=>api('/api/speedtest').then(r=>{const h=r.history.slice().reverse();
+    $('#spl').innerHTML=h.length?`<div class="statgrid"><div><b>${h[0].down}</b><span>Mbps ↓</span></div><div><b>${h[0].up}</b><span>Mbps ↑</span></div><div><b>${h[0].ping}</b><span>ms ping</span></div><div><b>${h[0].jitter}</b><span>ms jitter</span></div></div>
+      <p class="meta">${T('Ultimo: {0}',fmtT(h[0].t))}</p>${h.length>1?`<details><summary>${T('Storico ({0})',h.length)}</summary>${h.map(x=>`<div class="list-row"><span class="grow">${fmtT(x.t)}</span><span class="meta">↓ ${x.down} · ↑ ${x.up} · ${x.ping} ms</span></div>`).join('')}</details>`:''}`:`<div class="empty">${T('Ancora nessuna misura')}</div>`});
+  $('#spgo').onclick=()=>act('/api/speedtest',{},T('Speedtest avviato: ci vuole circa un minuto')).then(r=>waitJob(r.job,sp));
+  every(()=>api('/api/hw').then(h=>{hist=h.hist;go();const avg=h.cores.length?h.cores.reduce((a,b)=>a+b,0)/h.cores.length:0;
+    $('#hwm').innerHTML=`${h.temp!=null?meter(T('Temperatura'),h.temp/(h.hot+10)*100,h.temp.toFixed(0)+' °C'+(h.temp>=h.hot?' · '+T('troppo calda!'):'')):`<p class="meta">${T('Temperatura non disponibile su questa macchina')}</p>`}
+      ${h.fan!=null?`<p class="meta">${T('Ventola: {0}',h.fan)}</p>`:''}
+      ${meter(T('CPU (media {0} core)',h.cores.length),avg,avg.toFixed(0)+'%')}
+      <div class="cores">${h.cores.map((c,i)=>`<div title="Core ${i}"><b style="height:${Math.max(2,c).toFixed(0)}%"></b></div>`).join('')}</div>
+      <p class="meta">${T('Disco: lettura {0}/s · scrittura {1}/s',h.disk_r.toFixed(1)+' MB',h.disk_w.toFixed(1)+' MB')}</p>
+      ${h.temps&&h.temps.length>1?`<p class="meta">${h.temps.map(x=>esc(x.name)+' '+x.c.toFixed(0)+' °C').join(' · ')}</p>`:''}
+      <p class="meta">${T('Se supera {0} °C ti avviso (anche su Discord e sul telefono).',h.hot)}</p>`}).catch(()=>{}),5000);
+  jobsBox(['speedtest']);sp();
+}
+
+/* ---------- logo e tema ---------- */
+function logoCard(){return `<div class="card"><h2>${T('Logo del pannello')}</h2><p class="meta" style="margin-top:0">${T('Compare al posto del blocco nella pagina di login e in alto. Un\'immagine quadrata, la riduco io.')}</p>
+  ${A.me.logo?`<img class="logoprev" alt="" src="/logo.png?v=${A.me.logo}">`:''}<div class="grid2"><label class="btn">${I.up}${T('Scegli immagine')}<input type="file" id="lgf" accept="image/*" hidden></label>${A.me.logo?`<button class="btn bad" id="lgx">${T('Togli')}</button>`:''}</div></div>`}
+function bindLogo(v){const f=$('#lgf',v);f&&(f.onchange=async e=>{const file=e.target.files[0];if(!file)return;
+    try{const img=await new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=()=>rej(new Error(T('Immagine non leggibile')));i.src=URL.createObjectURL(file)});
+      const c=document.createElement('canvas');c.width=c.height=256;const s=Math.min(img.width,img.height),x=c.getContext('2d');
+      x.drawImage(img,(img.width-s)/2,(img.height-s)/2,s,s,0,0,256,256);
+      await act('/api/logo',{png:c.toDataURL('image/png')},T('Logo salvato'));A.me.logo=Date.now();paintLogo();render()}catch(er){toast(er.message)}});
+  const x=$('#lgx',v);x&&(x.onclick=()=>act('/api/logo',{remove:true},T('Logo tolto')).then(()=>{A.me.logo=0;location.reload()}))}
+function paintLogo(){const on=A.me?A.me.logo:null;
+  const set=src=>$$('svg.block, img.logo').forEach(el=>{if(el.closest('.srv,.hero'))return;const im=document.createElement('img');im.className='block logo';im.alt='';im.src=src;el.replaceWith(im)});
+  if(on)return set('/logo.png?v='+on);
+  if(on===null){const t=new Image();t.onload=()=>set('/logo.png');t.src='/logo.png?probe='+Date.now()}}
+function themeCard(){const th=L.theme;return `<div class="section-title">${T('Tema')}</div><div class="chips">${[['auto','Automatico'],['light','Chiaro'],['dark','Scuro']].map(([k,l])=>`<button class="chip" data-theme-set="${k}" aria-pressed="${k===th}">${T(l)}</button>`).join('')}</div>
+  <div class="section-title">${T('Colore personalizzato')}</div><input type="range" id="huer" min="0" max="359" value="${L.hue}" class="huer" aria-label="${T('Colore personalizzato')}">`}
+function bindTheme(v){$$('[data-theme-set]',v).forEach(b=>b.onclick=()=>{L.setTheme(b.dataset.themeSet);$$('[data-theme-set]',v).forEach(x=>x.setAttribute('aria-pressed',x===b))});
+  const r=$('#huer',v);r&&(r.oninput=()=>{L.setHue(+r.value);$$('[data-acc]',v).forEach(x=>x.setAttribute('aria-pressed','false'))})}
+
+/* ---------- modpack (creazione) ---------- */
+function modpackPicker(box){
+  box.innerHTML=`<label class="f"><span>${T('Cerca un modpack su Modrinth')}</span><input type="search" id="mpq" placeholder="${T('es. Cobblemon, Better MC, All of Fabric')}"></label><div id="mpl"></div><div id="mpv"></div>
+    <p class="meta">${T('I modpack di CurseForge non si possono scaricare in automatico (serve una chiave di CurseForge): cerca la versione Modrinth dello stesso modpack.')}</p>`;
+  let tm;const find=()=>api('/api/modpacks?q='+enc($('#mpq').value.trim())).then(r=>{$('#mpl').innerHTML=r.hits.map(h=>`<button type="button" class="list-row" data-mp="${esc(h.slug)}" data-t="${esc(h.title)}">${h.icon?`<img class="mpicon" alt="" src="${esc(h.icon)}">`:I.box}<span class="grow"><b>${esc(h.title)}</b><span class="sub">${esc(h.desc.slice(0,110))}</span><span class="sub">${esc(h.loaders.join(', '))} · ${esc(h.versions.join(', '))} · ${T('{0} download',h.downloads.toLocaleString(L.locale()))}</span></span></button>`).join('')||`<div class="empty">${T('Niente trovato')}</div>`;
+    $$('[data-mp]',box).forEach(b=>b.onclick=()=>pick(b.dataset.mp,b.dataset.t))}).catch(e=>$('#mpl').innerHTML=`<div class="empty">${esc(e.message)}</div>`);
+  const pick=(slug,title)=>{box.dataset.project=slug;box.dataset.title=title;$('#mpl').innerHTML=`<div class="list-row">${I.check}<span class="grow"><b>${esc(title)}</b></span><button type="button" class="btn sm" id="mpch">${T('Cambia')}</button></div>`;
+    $('#mpch').onclick=()=>{delete box.dataset.project;$('#mpv').innerHTML='';find()};
+    $('#mpv').innerHTML=`<label class="f"><span>${T('Versione del modpack')}</span><select id="mpver"><option>${T('Carico…')}</option></select></label>`;
+    api('/api/modpacks?project='+enc(slug)).then(r=>{$('#mpver').innerHTML=r.versions.map(x=>`<option value="${esc(x.id)}">${esc(x.name)} · MC ${esc(x.mc.join(', '))} · ${esc(x.loaders.join(', '))}</option>`).join('')||`<option value="">${T('Nessuna versione per server')}</option>`})};
+  $('#mpq').oninput=()=>{clearTimeout(tm);tm=setTimeout(find,400)};find();
+}
+
+/* ---------- editor avanzato ---------- */
+const ED_RULES={
+  yaml:[[/(#.*)$/gm,'cm'],[/^(\s*-?\s*)([\w.\-"' ]+?)(:)(?=\s|$)/gm,'key'],[/\b(true|false|null|yes|no|on|off)\b/gi,'kw'],[/(-?\b\d+(\.\d+)?\b)/g,'num'],[/("[^"\n]*"|'[^'\n]*')/g,'str']],
+  json:[[/("(?:[^"\\\n]|\\.)*")(\s*:)/g,'key'],[/("(?:[^"\\\n]|\\.)*")/g,'str'],[/\b(true|false|null)\b/g,'kw'],[/(-?\b\d+(\.\d+)?([eE][+-]?\d+)?\b)/g,'num']],
+  properties:[[/^(\s*[#!].*)$/gm,'cm'],[/^(\s*[^=:#!\s][^=:]*?)(\s*[=:])/gm,'key'],[/\b(true|false)\b/g,'kw'],[/(-?\b\d+\b)/g,'num']],
+  toml:[[/(#.*)$/gm,'cm'],[/^(\s*\[[^\]\n]+\])/gm,'kw'],[/^(\s*[\w.\-"]+)(\s*=)/gm,'key'],[/("[^"\n]*"|'[^'\n]*')/g,'str'],[/\b(true|false)\b/g,'kw'],[/(-?\b\d+(\.\d+)?\b)/g,'num']]};
+const edLang=n=>/\.ya?ml$/i.test(n)?'yaml':/\.(json|mcmeta)$/i.test(n)?'json':/\.(properties|cfg|conf|ini|lang)$/i.test(n)?'properties':/\.toml$/i.test(n)?'toml':'';
+function highlight(text,lang){
+  const lines=text.split('\n');if(text.length>400000||!ED_RULES[lang])return esc(text)+'\n';
+  return lines.map(l=>{const marks=[];
+    for(const [re,cls] of ED_RULES[lang]){re.lastIndex=0;let m;while((m=re.exec(l))){if(!m[0]){re.lastIndex++;continue}
+      const grp=m[1]!==undefined?m[1]:m[0],start=m.index+m[0].indexOf(grp),end=start+grp.length;
+      if(!marks.some(k=>start<k[1]&&end>k[0]))marks.push([start,end,cls])}}
+    marks.sort((a,b)=>a[0]-b[0]);let out='',p=0;for(const [s,e,c] of marks){out+=esc(l.slice(p,s))+`<span class="h-${c}">${esc(l.slice(s,e))}</span>`;p=e}
+    return out+esc(l.slice(p))}).join('\n')+'\n'}
+function validate(text,lang){
+  if(lang==='json'){try{JSON.parse(text);return null}catch(e){const m=/position (\d+)/.exec(e.message);const line=m?text.slice(0,+m[1]).split('\n').length:0;return {line,msg:T('JSON non valido')+': '+e.message}}}
+  if(lang==='yaml'){const L2=text.split('\n');let block=-1,flow=0;
+    for(let i=0;i<L2.length;i++){const l=L2[i];if(!l.trim()||/^\s*#/.test(l))continue;
+      if(/^\s*\t/.test(l))return {line:i+1,msg:T('YAML: usa gli spazi, non il tasto Tab')};
+      const ind=l.match(/^ */)[0].length;
+      if(block>=0&&ind>block)continue;block=-1;
+      if(flow){flow+=(l.match(/[[{]/g)||[]).length-(l.match(/[\]}]/g)||[]).length;continue}
+      const t=l.trim().replace(/^-\s*/,'');
+      if(t&&!/^[^#]*?:(\s|$)/.test(t)&&!/^["'[{]/.test(t)&&!/^-/.test(l.trim())&&!/^---|^\.\.\./.test(t))return {line:i+1,msg:T('YAML: a questa riga manca «chiave: valore»')};
+      const v=t.replace(/^[^:]*:\s*/,'');
+      if(/^["']/.test(v)&&!new RegExp('^'+v[0]+'.*'+v[0]+'\\s*(#.*)?$').test(v))return {line:i+1,msg:T('YAML: virgolette non chiuse')};
+      if(/[|>][+-]?\s*$/.test(t))block=ind;
+      if(/^[[{]/.test(v))flow=(v.match(/[[{]/g)||[]).length-(v.match(/[\]}]/g)||[]).length}
+    return null}
+  if(lang==='properties'){const L2=text.split('\n');for(let i=0;i<L2.length;i++){const l=L2[i].trim();if(l&&!/^[#!]/.test(l)&&!/[=:]/.test(l))return {line:i+1,msg:T('Manca «=» in questa riga')}}return null}
+  if(lang==='toml'){const L2=text.split('\n');for(let i=0;i<L2.length;i++){const l=L2[i].trim();if(!l||l[0]==='#')continue;
+    if(l[0]==='['){if(!/^\[\[?[^\]]+\]\]?\s*(#.*)?$/.test(l))return {line:i+1,msg:T('TOML: sezione scritta male')};continue}
+    if(!/=/.test(l)&&!/^["'\]},]/.test(l))return {line:i+1,msg:T('Manca «=» in questa riga')}}return null}
+  return null}
+function codeEditor(el,text,name){
+  const lang=edLang(name);
+  el.innerHTML=`<div class="ed"><pre class="ed-num" aria-hidden="true"></pre><div class="ed-wrap"><pre class="ed-hl" aria-hidden="true"></pre><textarea class="ed-ta" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off"></textarea></div></div><div class="ed-bar"><span class="tag">${lang||T('testo')}</span><span id="ederr" class="ed-err"></span></div>`;
+  const ta=el.querySelector('.ed-ta'),hl=el.querySelector('.ed-hl'),num=el.querySelector('.ed-num'),err=el.querySelector('#ederr');ta.value=text;
+  let tm;const paint=()=>{hl.innerHTML=highlight(ta.value,lang);num.textContent=Array.from({length:ta.value.split('\n').length},(_,i)=>i+1).join('\n');
+    clearTimeout(tm);tm=setTimeout(()=>{const e=validate(ta.value,lang);err.textContent=e?(e.line?T('Riga {0}: ',e.line):'')+e.msg:lang?'✓ '+T('Nessun errore'):'';err.className='ed-err'+(e?' bad':'')},300)};
+  ta.oninput=paint;ta.onscroll=()=>{hl.scrollTop=ta.scrollTop;hl.scrollLeft=ta.scrollLeft;num.scrollTop=ta.scrollTop};
+  ta.onkeydown=e=>{if(e.key==='Tab'&&!e.ctrlKey){e.preventDefault();const s=ta.selectionStart;ta.setRangeText('  ',s,ta.selectionEnd,'end');paint()}};
+  paint();return {get value(){return ta.value},check:()=>validate(ta.value,lang),focus:()=>ta.focus()}}
 }

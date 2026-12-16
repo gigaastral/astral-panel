@@ -70,10 +70,22 @@ Every server is a real `systemd` service: it survives panel restarts and updates
 | ⏰ | **Schedules** | Restarts, backups, start/stop and custom commands — daily at a time or every *N* hours, with an in-game countdown for players. |
 | 🔐 | **Users & permissions** | Give friends access to only *some* servers and only *some* powers: power, console, players, files, backups, schedules, settings. |
 | 📈 | **Stats** | CPU, RAM and player-count charts for every server and for the whole machine, over the last 24 hours. |
-| 📜 | **Audit log** | Who did what, and when. |
+| 📜 | **Audit log** | Who did what, and when — filter by user, server and action, search, and a per-server view. |
 | ⚙️ | **Easy settings** | Difficulty, game mode, PvP, whitelist, MOTD, memory, auto-start, restart-on-crash — no YAML required. |
 | 🌍 | **English & Italian** | Pick your language on first launch, switch anytime. In-game warnings follow it too. |
-| 🎨 | **Six colours** | Red, pink, lilac, sky, mint or peach — light and dark. |
+| 🎨 | **Colours & theme** | Red, pink, lilac, sky, mint, peach or any colour you like; light, dark or automatic; your own panel logo. |
+| 📦 | **Modpacks** | Create a server from any Modrinth modpack (Fabric, Forge, NeoForge): mods, loader and the right Java in one go. |
+| 📱 | **Bedrock players** | One tap installs and sets up Geyser + Floodgate, so friends on phones and consoles can join. |
+| 🚀 | **Optimise** | Paper and Java tweaks for small machines (activation range, redstone, Aikar flags, memory), with undo. |
+| ⏪ | **Restore points** | Plugins, configs and the server jar are saved before every update; go back in one tap if it won't start. |
+| 🌐 | **Server network** | Velocity proxy: one address, `/server` to move between worlds, secure modern forwarding set up for you. |
+| 🗺️ | **Worlds** | Switch, create, upload and download worlds; the old ones stay saved. |
+| 🎒 | **Inventories** | See any player's inventory, armour, ender chest and position — clear or restore them from a backup. |
+| 💬 | **Discord chat bridge** | Game chat and a Discord channel, both ways. |
+| 🗳️ | **In-game polls** | Ask a question from the panel; players vote by tapping in chat. |
+| 🔎 | **Log search** | Search every old log (even compressed) by word, player, day or type. |
+| 🌡️ | **Machine health** | Temperature, per-core CPU and disk activity with an overheat alert, plus a built-in internet speed test. |
+| ✍️ | **Smart editor** | Syntax colours and error checks for YAML, JSON, properties and TOML before you save. |
 
 ## 🎨 Make it yours
 
