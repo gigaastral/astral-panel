@@ -23,7 +23,7 @@ DEFAULTS = {
     "update_pending": None, "jar_build": "", "discord_webhook": "", "crash_dismissed": 0,
     "discord_events": ["online", "stopped", "crash", "backup", "update"],
     "public": False, "public_address": "", "public_stats": True, "public_map": False,
-    "pause_idle": 0, "paused": False, "clone_of": "",
+    "pause_idle": 0, "paused": False, "clone_of": "", "migrated_from": "",
     "quick": [], "welcome": "", "welcome_first": True, "modpack": None,
     "bridge_enabled": False, "bridge_channel": "", "net_backends": [], "net_online": False,
 }
@@ -140,6 +140,8 @@ def launch_cmd(s):
         java_dir = os.path.dirname(s["java"]) if os.path.isabs(s["java"]) else ""
         env = f"env PATH={shlex.quote(java_dir)}:/usr/local/bin:/usr/bin:/bin " if java_dir else ""
         return env + "/bin/bash ./" + shlex.quote(s["script"]) + " nogui"
+    if s["type"] == "soulshale":    # programma nativo: niente Java, la memoria la gestisce lui
+        return f"./{shlex.quote(s['jar'])} run --dir ."
     args = " ".join(shlex.quote(a) for a in shlex.split(s["jvm_args"] or ""))
     return (f"{shlex.quote(s['java'])} -Xms{s['min_mem']} -Xmx{s['mem']} {args} "
             f"-jar {shlex.quote(s['jar'])}" + ("" if s["type"] == "velocity" else " nogui")).replace("  ", " ")

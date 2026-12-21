@@ -39,7 +39,7 @@ const I={
   down:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M11 3h2v8h4v2h-2v2h-2v2h-2v-2H9v-2H7v-2h4zM4 19h16v2H4z"/></svg>',
 };
 const STATES={online:'Acceso',offline:'Spento',starting:'Si sta avviando',stopping:'Si sta fermando',crashed:'Arrestato per errore',paused:'In pausa'};
-const TYPES={paper:'Paper',vanilla:'Vanilla',fabric:'Fabric',purpur:'Purpur',custom:'Importato'};
+const TYPES={paper:'Paper',vanilla:'Vanilla',fabric:'Fabric',purpur:'Purpur',soulshale:'Soulshale',forge:'Forge',neoforge:'NeoForge',custom:'Importato'};
 const typeName=t=>TYPES[t]?T(TYPES[t]):t;
 const fmtB=b=>!b?'0 B':b>=1073741824?(b/1073741824).toFixed(1)+' GB':b>=1048576?(b/1048576).toFixed(0)+' MB':b>=1024?(b/1024).toFixed(0)+' KB':b+' B';
 const fmtUp=s=>{const d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60);return d?T('{0} g {1} h',d,h):h?T('{0} h {1} min',h,m):T('{0} min',m)};
@@ -256,9 +256,9 @@ const can=p=>A.srv&&A.srv.perms.includes(p);
 async function server(v,sid,tab){
   const s=await loadSrv(sid);
   head(s.name,tab==='overview'||TABS.some(t=>t[0]===tab)||['chat','stats','polls'].includes(tab)?'#/':`#/s/${enc(sid)}/more`);
-  const navTab=['backups','tasks','settings','updates','plugins','crash','map','heavy','bedrock','optimize','snapshots','worlds','logs','bridge','network','activity'].includes(tab)?'more':['chat','stats','polls'].includes(tab)?'players':tab;
+  const navTab=['backups','tasks','settings','updates','plugins','crash','map','heavy','bedrock','optimize','snapshots','worlds','logs','bridge','network','activity','migrate'].includes(tab)?'more':['chat','stats','polls'].includes(tab)?'players':tab;
   setNav(TABS.filter(t=>!t[3]||can(t[3])).map(t=>({href:`#/s/${enc(sid)}/${t[0]}`,label:T(t[1]),icon:t[2],on:t[0]===navTab})));
-  ({overview,console:consoleView,players,files:filesView,more,backups:backupsView,tasks:tasksView,settings:settingsView,updates:updatesView,plugins:pluginsView,crash:crashView,heavy:heavyView,chat:chatView,stats:statsView,map:mapView,bedrock:bedrockView,optimize:optimizeView,snapshots:snapshotsView,worlds:worldsView,logs:logsView,polls:pollsView,bridge:bridgeView,network:networkView,activity:activityView}[tab]||overview)(v,sid);
+  ({overview,console:consoleView,players,files:filesView,more,backups:backupsView,tasks:tasksView,settings:settingsView,updates:updatesView,plugins:pluginsView,crash:crashView,heavy:heavyView,chat:chatView,stats:statsView,map:mapView,bedrock:bedrockView,optimize:optimizeView,snapshots:snapshotsView,worlds:worldsView,logs:logsView,polls:pollsView,bridge:bridgeView,network:networkView,activity:activityView,migrate:migrateView}[tab]||overview)(v,sid);
 }
 
 function quickCard(sid){const q=(A.srv.settings.quick||[]).map((c,i)=>[c,i]).filter(([c])=>c.all||can('console'));
@@ -451,7 +451,7 @@ function filesView(v,sid){
 
 /* altro */
 function more(v,sid){const s=A.srv,lk=(h,ic,t,sub)=>`<a class="list-row" href="#/s/${enc(sid)}/${h}">${ic}<span class="grow"><b>${T(t)}</b><span class="sub">${T(sub)}</span></span></a>`;
-  v.innerHTML=`<div class="card">${[can('backups')&&lk('backups',I.box,'Backup','Copie di sicurezza del mondo e dei file'),can('schedules')&&lk('tasks',I.clock,'Pianificazioni','Riavvii, backup, comandi e annunci automatici'),can('console')&&lk('heavy',I.cpu||I.box,'Chunk pesanti','Trova farm e macchine che fanno laggare'),s.plugins&&can('files')&&lk('plugins',I.puzzle,s.type==='fabric'?'Mod':'Plugin','Installa e aggiorna da Modrinth'),s.jar_updates&&can('settings')&&lk('updates',I.up,'Aggiornamenti','Nuove build e nuove versioni di Minecraft'),can('console')&&lk('crash',I.alert,'Diagnosi dei crash','Perché il server si è fermato e come rimediare'),s.plugins&&lk('map',I.map,'Mappa del mondo (BlueMap)','Mappa 3D con BlueMap, dentro il pannello'),s.type==='velocity'&&A.me.admin&&lk('network',I.box,'Rete di server','Collega più server dietro questo proxy'),s.type!=='velocity'&&can('files')&&lk('worlds',I.map,'Mondi','Cambia, carica e scarica i mondi'),['paper','purpur','fabric'].includes(s.type)&&can('settings')&&lk('bedrock',I.people,'Giocatori Bedrock','Telefono, Xbox, Switch e PS con Geyser'),can('settings')&&lk('optimize',I.up,'Ottimizza','Meno lag su macchine piccole come la PS4'),s.plugins&&can('settings')&&lk('snapshots',I.restart,'Punti di ripristino','Torna a prima di un aggiornamento'),can('settings')&&lk('bridge',I.chat,'Chat su Discord','Collega la chat di gioco a un canale Discord'),can('console')&&lk('logs',I.file,'Cerca nei log','Chi ha detto cosa, chi è entrato, errori passati'),A.me.admin&&lk('activity',I.clock,'Registro attività','Chi ha fatto cosa su questo server'),can('settings')&&lk('settings',I.gear,'Impostazioni','Gioco, memoria, Java, aggiornamenti, Discord')].filter(Boolean).join('')||`<div class="empty">${T('Nessuna altra sezione per il tuo account')}</div>`}</div>
+  v.innerHTML=`<div class="card">${[can('backups')&&lk('backups',I.box,'Backup','Copie di sicurezza del mondo e dei file'),can('schedules')&&lk('tasks',I.clock,'Pianificazioni','Riavvii, backup, comandi e annunci automatici'),can('console')&&lk('heavy',I.cpu||I.box,'Chunk pesanti','Trova farm e macchine che fanno laggare'),s.plugins&&can('files')&&lk('plugins',I.puzzle,s.type==='fabric'?'Mod':'Plugin','Installa e aggiorna da Modrinth'),s.jar_updates&&can('settings')&&lk('updates',I.up,'Aggiornamenti','Nuove build e nuove versioni di Minecraft'),can('console')&&lk('crash',I.alert,'Diagnosi dei crash','Perché il server si è fermato e come rimediare'),s.plugins&&lk('map',I.map,'Mappa del mondo (BlueMap)','Mappa 3D con BlueMap, dentro il pannello'),s.type==='velocity'&&A.me.admin&&lk('network',I.box,'Rete di server','Collega più server dietro questo proxy'),s.type!=='velocity'&&can('files')&&lk('worlds',I.map,'Mondi','Cambia, carica e scarica i mondi'),['paper','purpur','fabric'].includes(s.type)&&can('settings')&&lk('bedrock',I.people,'Giocatori Bedrock','Telefono, Xbox, Switch e PS con Geyser'),s.type!=='soulshale'&&can('settings')&&lk('optimize',I.up,'Ottimizza','Meno lag su macchine piccole come la PS4'),s.plugins&&can('settings')&&lk('snapshots',I.restart,'Punti di ripristino','Torna a prima di un aggiornamento'),can('settings')&&lk('bridge',I.chat,'Chat su Discord','Collega la chat di gioco a un canale Discord'),can('console')&&lk('logs',I.file,'Cerca nei log','Chi ha detto cosa, chi è entrato, errori passati'),A.me.admin&&s.type!=='velocity'&&lk('migrate',I.restart,'Migra a un altro tipo','Da Paper a Soulshale, Forge, Fabric… in una copia nuova'),A.me.admin&&lk('activity',I.clock,'Registro attività','Chi ha fatto cosa su questo server'),can('settings')&&lk('settings',I.gear,'Impostazioni','Gioco, memoria, Java, aggiornamenti, Discord')].filter(Boolean).join('')||`<div class="empty">${T('Nessuna altra sezione per il tuo account')}</div>`}</div>
   <div class="card"><h2>${T('Informazioni')}</h2><div class="meta">${T('Tipo: {0}',esc(typeName(s.type)))} ${esc(s.version)}<br>${T('Porta: {0}',s.port)}<br>${T('Cartella: ')}<code>${esc(s.dir)}</code><br>${T('Utente di sistema: {0}',esc(s.user))}<br>${T('Codice: {0}',esc(s.id))}</div></div>`}
 
 function backupsView(v,sid){
@@ -563,12 +563,12 @@ async function settingsView(v,sid){
     ${chk('p-hardcore',yes(p.hardcore),'Hardcore')}${chk('p-enable-command-block',yes(p['enable-command-block']),'Blocchi comandi')}
     <div class="grid2">${txt('p-spawn-protection','Protezione spawn',p['spawn-protection'],'blocchi','number')}${txt('p-level-seed','Seme del mondo',p['level-seed'],'vale per i mondi nuovi')}</div>
     ${txt('p-level-name','Cartella del mondo',p['level-name'])}</div>
-    <div class="card"><h2>${T('Avvio')}</h2>
+    ${s.type==='soulshale'?`<div class="card"><h2>${T('Avvio')}</h2><p class="meta" style="margin:0">${T('Soulshale è un programma nativo: non usa Java e gestisce da solo la memoria. Le sue impostazioni sono in soulshale.toml, nel gestore file.')}</p></div>`:`<div class="card"><h2>${T('Avvio')}</h2>
     <div class="grid2">${txt('s-mem','Memoria massima',st.mem,'es. 4G o 3584M')}${txt('s-min_mem','Memoria iniziale',st.min_mem)}</div>
     <label class="f"><span>Java</span>${javas?sel('s-java',[...javas.map(j=>[j.path,T('Java {0} · {1}',j.major,j.path)]),...(javas.some(j=>j.path===st.java)?[]:[[st.java,st.java]])],st.java):`<input type="text" id="s-java" value="${esc(st.java)}" readonly>`}${A.me.admin?`<small>${T('Ti manca una versione? Installala da Pannello › Java')}</small>`:''}</label>
     <label class="f"><span>${T('Come si avvia')}</span>${sel('s-launch',opt([['jar','Con un file .jar'],['script','Con uno script (es. Forge, NeoForge)']]),st.launch)}</label>
     <div class="grid2">${txt('s-jar','File .jar',st.jar)}${txt('s-script','Script',st.script)}</div>
-    ${txt('s-jvm_args','Argomenti Java extra',st.jvm_args,'Facoltativi, es. -XX:+UseG1GC')}</div>
+    ${txt('s-jvm_args','Argomenti Java extra',st.jvm_args,'Facoltativi, es. -XX:+UseG1GC')}</div>`}
     <div class="card"><h2>${T('Automatismi')}</h2>${chk('s-autostart',st.autostart,'Accendi quando parte la macchina')}${chk('s-restart_on_crash',st.restart_on_crash,'Riaccendi se si blocca o va in crash')}
     ${txt('s-backups_keep','Backup da tenere',st.backups_keep,'I più vecchi vengono cancellati','number')}
     <label class="f"><span>${T('Pausa quando è vuoto')}</span>${sel('s-pause_idle',[[0,T('Mai')],[10,T('Dopo 10 minuti senza giocatori')],[15,T('Dopo 15 minuti')],[30,T('Dopo 30 minuti')],[60,T('Dopo un\'ora')]],st.pause_idle)}<small>${T('Si spegne e libera CPU e RAM. Nella lista server resta visibile come «In pausa» e si riaccende da solo quando qualcuno prova a entrare (ci mette circa un minuto).')}</small></label></div>
@@ -596,7 +596,7 @@ async function settingsView(v,sid){
     <div class="grid2" style="margin-top:10px"><button class="btn" type="button" id="icopick">${T('Scegli immagine')}</button><button class="btn" type="button" id="icodel" ${s.icon?'':'disabled'}>${T('Togli icona')}</button></div></div>
     ${A.me.admin?`<div class="card"><h2>${T('Server di prova')}</h2><p class="meta" style="margin-top:0">${T('Crea una copia completa di questo server (mondo, plugin e impostazioni) su un\'altra porta, per provare plugin e aggiornamenti senza rischiare il mondo vero. Resta spenta finché non la accendi.')}</p><div id="cljob"></div><button class="btn wide" type="button" id="sclone">${T('Crea una copia di prova')}</button></div>`:''}
     ${A.me.admin?`<div class="card"><h2>${T('Zona pericolosa')}</h2><button class="btn bad wide" id="sdel">${T('Elimina questo server')}</button></div>`:''}`;
-  const syncL=()=>{const sc=$('#s-launch').value==='script';$('#s-jar').closest('label').hidden=sc;$('#s-script').closest('label').hidden=!sc};syncL();$('#s-launch').onchange=syncL;
+  const syncL=()=>{if(!$('#s-launch'))return;const sc=$('#s-launch').value==='script';$('#s-jar').closest('label').hidden=sc;$('#s-script').closest('label').hidden=!sc};syncL();if($('#s-launch'))$('#s-launch').onchange=syncL;
   const done=draft($('#sf'),'settings.'+sid);
   bindMotd(v);
   const qrow=(c={label:'',cmd:'',all:false})=>`<div class="qrow"><input type="text" class="ql" maxlength="24" placeholder="${T('Nome, es. Giorno')}" value="${esc(c.label)}">
@@ -627,6 +627,40 @@ async function settingsView(v,sid){
       act(`/api/servers/${enc(sid)}/delete`,{delete_files:el.querySelector('#dfiles').checked},T('Server eliminato')).then(()=>{closeSheet();location.hash='#/'})}});
 }
 
+/* migrazione verso un altro tipo di server */
+function migrateView(v,sid){
+  const s=A.srv,base=`/api/servers/${enc(sid)}/migrate`;
+  const kinds=[['paper','Paper'],['purpur','Purpur'],['vanilla','Vanilla'],['fabric','Fabric'],['forge','Forge'],['neoforge','NeoForge'],['soulshale','Soulshale']];
+  v.innerHTML=`<div id="jobs"></div><form id="mf" class="card"><h2>${T('Migra a un altro tipo')}</h2>
+    <p class="meta" style="margin-top:0">${T('Crea un server nuovo e ci porta il mondo, i giocatori e le impostazioni, più plugin o mod se il tipo è compatibile. Questo server resta com\'è.')}</p>
+    <label class="f"><span>${T('Nuovo tipo')}</span><select id="mk">${kinds.map(([k,l])=>`<option value="${k}" ${k===s.type?'':''}>${l}</option>`).join('')}</select></label>
+    <label class="f"><span>${T('Versione')}</span><select id="mv"><option>${T('Carico…')}</option></select></label>
+    <label class="f"><span>${T('Nome del nuovo server')}</span><input type="text" id="mn" maxlength="40"></label>
+    <div id="mp"></div>
+    <label class="check"><input type="checkbox" id="ms"><span>${T('Accendilo appena è pronto')}</span></label>
+    <button class="btn pri wide" id="mgo" disabled>${I.restart}${T('Migra')}</button></form>`;
+  const kind=()=>$('#mk').value,ver=()=>$('#mv').value;
+  const li=a=>a.length?`<ul>${a.map(x=>`<li>${esc(T(x))}</li>`).join('')}</ul>`:'';
+  const preview=async()=>{$('#mgo').disabled=true;if(!ver()||ver()===T('Carico…'))return;$('#mp').innerHTML='';
+    try{const p=await api(`${base}?type=${enc(kind())}&version=${enc(ver())}`);
+      $('#mp').innerHTML=(p.blockers.length?`<div class="note bad"><b>${T('Non si può')}</b>${li(p.blockers)}</div>`:'')
+        +(p.copy.length?`<div class="card"><h3>${T('Verrà copiato')}</h3>${li(p.copy)}</div>`:'')
+        +(p.skip.length?`<div class="card"><h3>${T('Non verrà copiato')}</h3>${li(p.skip)}</div>`:'')
+        +(p.warnings.length?`<div class="note"><b>${T('Attenzione')}</b>${li(p.warnings)}</div>`:'');
+      $('#mgo').disabled=!p.ok}catch(e){$('#mp').innerHTML=`<div class="note bad">${esc(e.message)}</div>`}};
+  const loadV=async()=>{$('#mv').innerHTML=`<option>${T('Carico…')}</option>`;$('#mp').innerHTML='';
+    try{const r=await api('/api/versions?type='+enc(kind()));$('#mv').innerHTML=r.versions.map(x=>`<option>${esc(x)}</option>`).join('');
+      const same=r.versions.find(x=>x===s.version);if(same)$('#mv').value=same;if(!$('#mn').value||$('#mn').dataset.auto)$('#mn').value=`${s.name} (${kinds.find(k=>k[0]===kind())[1]})`.slice(0,40),$('#mn').dataset.auto=1;
+      preview()}catch(e){$('#mv').innerHTML='<option value="">'+esc(e.message)+'</option>'}};
+  $('#mn').oninput=()=>delete $('#mn').dataset.auto;
+  $('#mk').onchange=loadV;$('#mv').onchange=preview;
+  $('#mf').onsubmit=async e=>{e.preventDefault();$('#mgo').disabled=true;
+    try{const r=await act(base,{type:kind(),version:ver(),name:$('#mn').value,start:$('#ms').checked,mem:s.settings.mem},T('Migrazione avviata'));
+      every(async()=>{const j=(await api('/api/jobs')).jobs.find(x=>x.id===r.job);if(!j)return;$('#jobs').innerHTML=jobsCard([j],T('Migrazione'));
+        if(j.status==='done'&&j.result)location.hash='#/s/'+enc(j.result);if(j.status==='error')$('#mgo').disabled=false},1200)}catch{$('#mgo').disabled=false}};
+  loadV();
+}
+
 /* aggiornamenti del file del server */
 function updatesView(v,sid){
   const base=`/api/servers/${enc(sid)}/updates`,s=A.srv,st=s.settings;
@@ -637,7 +671,7 @@ function updatesView(v,sid){
     const opt=(t,mode,sub)=>t?`<div class="list-row">${I.up}<span class="grow"><b>${esc(t.label)}</b><span class="sub">${T(sub)}</span></span><button class="btn sm pri" data-up="${mode}" data-l="${esc(t.label)}">${T('Installa')}</button></div>`:'';
     v.innerHTML=`<div id="jobs"></div><div class="card"><h2>${T('File del server')}</h2><div class="meta" style="margin-bottom:8px">${T('Adesso: {0}',cur)}</div>
       ${pend.length?`<div class="note">${T('Pronti, si installano al prossimo riavvio: {0}',esc(pend.join(', ')))}</div>`:''}
-      ${!r.supported?`<div class="empty">${T('Gli aggiornamenti funzionano con Paper, Purpur, Vanilla e Fabric avviati da un file .jar.')}</div>`
+      ${!r.supported?`<div class="empty">${T('Gli aggiornamenti funzionano con Paper, Purpur, Vanilla, Fabric e Soulshale.')}</div>`
        :r.error?`<div class="empty">${esc(T(r.error))}</div>`
        :(opt(r.build,'build','Nuova build, stessa versione di Minecraft')+opt(r.version,'version','Nuova versione di Minecraft: prima faccio un backup del mondo'))||`<div class="empty">${T('È già aggiornato')}</div>`}</div>
       <div class="card"><h2>${T('In automatico')}</h2><div class="meta">${T('File del server: {0}',modeTxt[st.auto_update])}<br>${s.plugins?T('Plugin da Modrinth: {0}',st.auto_plugins?T('sì'):T('no'))+'<br>':''}${T('Controllo ogni 6 ore')}${st.update_restart?' · '+T('riavvia da solo quando c\'è qualcosa di nuovo'):''}</div>
@@ -790,7 +824,7 @@ function crashView(v,sid){
 function create(v){
   head(T('Nuovo server'),'#/');setNav(null);
   if(!A.me.admin){v.innerHTML=`<div class="card empty">${T('Solo gli amministratori possono creare server.')}</div>`;return}
-  const types=[['paper','Paper','Veloce, con i plugin'],['vanilla','Vanilla','Quello ufficiale'],['fabric','Fabric','Per le mod'],['purpur','Purpur','Paper con extra'],['modpack','Modpack','Da Modrinth, in un tocco'],['velocity','Velocity','Proxy: collega più server'],['import','Importa','Una cartella che hai già']];
+  const types=[['paper','Paper','Veloce, con i plugin'],['vanilla','Vanilla','Quello ufficiale'],['fabric','Fabric','Per le mod'],['purpur','Purpur','Paper con extra'],['soulshale','Soulshale','Rust: poca RAM, niente Java'],['modpack','Modpack','Da Modrinth, in un tocco'],['velocity','Velocity','Proxy: collega più server'],['import','Importa','Una cartella che hai già']];
   v.innerHTML=`<form id="cf" class="card"><h2>${T('Che server vuoi?')}</h2><div class="types">${types.map(([k,t,d],i)=>`<label><input type="radio" name="ty" value="${k}" ${i?'':'checked'}><b>${T(t)}</b>${T(d)}</label>`).join('')}</div>
     <label class="f"><span>${T('Nome')}</span><input type="text" id="cname" placeholder="${T('Survival con gli amici')}" maxlength="40" required></label>
     <div id="cnew"><label class="f"><span>${T('Versione di Minecraft')}</span><select id="cver"><option>${T('Carico…')}</option></select></label><div id="cmp" hidden></div>
@@ -805,7 +839,7 @@ function create(v){
   const loadV=async t=>{const s=$('#cver');s.innerHTML=`<option>${T('Carico…')}</option>`;try{const r=await api('/api/versions?type='+t);s.innerHTML=r.versions.map(x=>`<option>${esc(x)}</option>`).join('')}catch(e){s.innerHTML='<option value="">'+esc(e.message)+'</option>'}};
   const ty=()=>$('input[name=ty]:checked').value;
   $$('input[name=ty]').forEach(r=>r.onchange=()=>{const t=ty(),imp=t==='import',mp=t==='modpack';$('#cnew').hidden=imp;$('#cimp').hidden=!imp;
-    $('#cver').closest('label').hidden=mp;$('#cmp').hidden=!mp;$('#cmotd').closest('label').hidden=mp||t==='velocity';if(mp&&!$('#mpq'))modpackPicker($('#cmp'));if(mp){$('#cmem').value='6G'}
+    $('#cver').closest('label').hidden=mp;$('#cmp').hidden=!mp;$('#cmem').closest('label').hidden=t==='soulshale';$('#cver').closest('label').querySelector('span').textContent=T(t==='soulshale'?'Versione di Soulshale (e Minecraft)':'Versione di Minecraft');$('#cmotd').closest('label').hidden=mp||t==='velocity';if(mp&&!$('#mpq'))modpackPicker($('#cmp'));if(mp){$('#cmem').value='6G'}
     $('#ceula').closest('label').hidden=t==='velocity';if(!imp&&!mp)loadV(t)});
   loadV('paper');
   $('#cf').onsubmit=async e=>{e.preventDefault();const name=$('#cname').value.trim();

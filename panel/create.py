@@ -18,6 +18,9 @@ TYPES = {
     "vanilla": "Vanilla (quello ufficiale di Mojang)",
     "fabric": "Fabric (per le mod)",
     "purpur": "Purpur (Paper con più opzioni)",
+    "forge": "Forge (per le mod)",
+    "neoforge": "NeoForge (per le mod, successore di Forge)",
+    "soulshale": "Soulshale (in Rust: pochissima RAM e CPU, senza Java)",
     "velocity": "Velocity (proxy: collega più server)",
 }
 _CACHE = {}
@@ -42,6 +45,55 @@ MOJANG = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json"
 PAPER3 = "https://fill.papermc.io/v3/projects/paper"
 PAPER2 = "https://api.papermc.io/v2/projects/paper"
 VELOCITY3 = "https://fill.papermc.io/v3/projects/velocity"
+FORGE_PROMOS = "https://files.minecraftforge.net/net/minecraftforge/forge/promotions_slim.json"
+NEO_VERSIONS = "https://maven.neoforged.net/api/maven/versions/releases/net/neoforged/neoforge"
+
+
+def _neo_versions():
+    return [v for v in get_json(NEO_VERSIONS)["versions"] if re.match(r"^\d+\.\d+\.\d+$", v)]   # niente beta/alpha
+
+
+def _neo_mc(v):
+    """Versione di Minecraft di una build di NeoForge: 21.1.172 -> 1.21.1, 20.4.237 -> 1.20.4, 21.0.5 -> 1.21."""
+    a, b, _ = (int(x) for x in v.split("."))
+    if a >= 26:                      # dalla 26.x Minecraft non ha più il prefisso «1.»
+        return f"{a}.{b}"
+    return f"1.{a}" + (f".{b}" if b else "")
+
+
+def loader_version(kind, mcv):
+    """La build di Forge/NeoForge da installare per Minecraft mcv: la consigliata (o l'ultima)."""
+    if kind == "forge":
+        promos = get_json(FORGE_PROMOS)["promos"]
+        v = promos.get(f"{mcv}-recommended") or promos.get(f"{mcv}-latest")
+        if not v:
+            raise ValueError(f"Forge non è disponibile per Minecraft {mcv}")
+        return v
+    cands = [v for v in _neo_versions() if _neo_mc(v) == mcv]
+    if not cands:
+        raise ValueError(f"NeoForge non è disponibile per Minecraft {mcv}")
+    return max(cands, key=_vkey)
+
+
+def install_loader(job, d, kind, mcv, java, mem):
+    """Forge o NeoForge in d: ritorna (jar, launch). Si avvia con lo script run.sh creato dall'installer."""
+    import modpack
+    lv = loader_version(kind, mcv)
+    if kind == "forge":
+        fv = f"{mcv}-{lv}"
+        modpack._run_installer(job, d, java, f"https://maven.minecraftforge.net/net/minecraftforge/forge/{fv}/forge-{fv}-installer.jar",
+                               "forge-installer.jar")
+    else:
+        modpack._run_installer(job, d, java, f"https://maven.neoforged.net/releases/net/neoforged/neoforge/{lv}/neoforge-{lv}-installer.jar",
+                               "neoforge-installer.jar")
+    with open(os.path.join(d, "user_jvm_args.txt"), "w") as fh:
+        fh.write(f"# Memoria scelta in Astral Panel\n-Xms{mem}\n-Xmx{mem}\n")
+    if os.path.isfile(os.path.join(d, "run.sh")):
+        return "server.jar", "script"
+    jars = [x for x in os.listdir(d) if x.startswith("forge-") and x.endswith(".jar") and "installer" not in x]
+    if not jars:
+        raise RuntimeError("Non trovo il file di Forge da avviare")
+    return sorted(jars, key=len)[0], "jar"
 
 
 def versions(kind):
@@ -56,6 +108,15 @@ def versions(kind):
         return sorted({v for v in flat if re.match(r"^[\d.]+$", v)}, key=_vkey, reverse=True)
     if kind == "purpur":
         return sorted(get_json("https://api.purpurmc.org/v2/purpur")["versions"], key=_vkey, reverse=True)
+    if kind == "soulshale":
+        import soulshale
+        return soulshale.versions()
+    if kind == "forge":
+        promos = get_json(FORGE_PROMOS)["promos"]
+        return sorted({k.rsplit("-", 1)[0] for k in promos if re.match(r"^[\d.]+-(latest|recommended)$", k)},
+                      key=_vkey, reverse=True)
+    if kind == "neoforge":
+        return sorted({mc for mc in (_neo_mc(v) for v in _neo_versions()) if mc}, key=_vkey, reverse=True)
     if kind == "velocity":
         vs = get_json(VELOCITY3)["versions"]
         flat = [v for group in vs.values() for v in group] if isinstance(vs, dict) else list(vs)
@@ -319,14 +380,33 @@ def create(job, form, user):
     sid = servers.new_id(name)
     d = os.path.join(store.config()["servers_root"], sid)
     os.makedirs(d, exist_ok=True)
-    need = 21 if kind == "velocity" else java_needed(v)
-    java = pick_java(need)
-    if not java and not store.DEMO:
+    native = kind == "soulshale"        # programma nativo: niente Java, niente .jar
+    need = 21 if kind == "velocity" else java_needed(v) if not native else 0
+    java = None if native else pick_java(need)
+    if not java and not native and not store.DEMO:
         install_java(job, need)
         java = pick_java(need)
     job.step(5, "Cerco il file del server…")
-    jar = "server.jar"
-    if store.DEMO:
+    jar = "soulshale" if native else "server.jar"
+    mcver, build, launch = v, "", "jar"
+    mem = form.get("mem") or "2G"
+    if kind in ("forge", "neoforge"):
+        if store.DEMO:
+            open(os.path.join(d, jar), "wb").close()
+        else:
+            jar, launch = install_loader(job, d, kind, v, java, mem)
+    elif native:
+        import soulshale
+        rel = soulshale.find(v)
+        mcver, build = rel["mc"], rel["version"]
+        if store.DEMO:
+            for i in range(10):
+                time.sleep(0.25)
+                job.step(5 + i * 8, f"Scarico… {i * 2} di 20 MB")
+            open(os.path.join(d, jar), "wb").close()
+        else:
+            soulshale.fetch(job, rel, d)
+    elif store.DEMO:
         for i in range(10):
             time.sleep(0.25)
             job.step(5 + i * 8, f"Scarico… {i * 5} di 50 MB")
@@ -334,6 +414,9 @@ def create(job, form, user):
     else:
         download(download_url(kind, v), os.path.join(d, jar), job)
     job.step(90, "Preparo i file…")
+    if native:
+        with open(os.path.join(d, "soulshale.toml"), "w") as f:
+            f.write(soulshale.INITIAL_TOML)
     if kind == "velocity":
         import network
         with open(os.path.join(d, "velocity.toml"), "w") as f:
@@ -346,8 +429,9 @@ def create(job, form, user):
                            "enable-rcon": "false", "max-players": int(form.get("max_players") or 10)})
     cfg = store.config()
     chown_tree(d, cfg["service_user"])
-    s = servers.add({"id": sid, "name": name, "dir": d, "user": cfg["service_user"], "type": kind, "version": v,
-                     "java": java or "java", "mem": form.get("mem") or "2G", "port": port, "jar": jar})
+    s = servers.add({"id": sid, "name": name, "dir": d, "user": cfg["service_user"], "type": kind, "version": mcver,
+                     "java": java or "java", "mem": mem, "min_mem": mem if launch == "script" else "1G", "port": port,
+                     "jar": jar, "launch": launch, "script": "run.sh", "jar_build": build})
     job["result"] = sid
     if form.get("start"):
         servers.power(s, "start", user=user)

@@ -56,6 +56,7 @@ Every server is a real `systemd` service: it survives panel restarts and updates
 | | Feature | What you get |
 |:-:|---|---|
 | 🧱 | **Multiple servers** | Run as many servers as your machine can handle, each with its own port, memory and Java version. |
+| 🦀 | **Soulshale** | Run the Rust server [Soulshale](https://github.com/hthoene/soulshale) with no Java at all: far less RAM and CPU, perfect for small machines. Downloaded and verified (SHA-256) for you, updated from the panel. |
 | ⚡ | **One-tap creation** | Pick **Paper**, **Vanilla**, **Fabric** or **Purpur** and any version. Astral Panel downloads the jar from the official source and picks (or installs) the right Java for you. |
 | 📦 | **Import** | Already have a server folder? Import it in seconds — the installer even finds existing servers for you. |
 | 🖥️ | **Live console** | Output streams as it happens. Search it, filter to *chat & joins only*, and use quick-command chips. |
@@ -179,6 +180,7 @@ panel/            the backend — Python standard library only
 ├── astral.py     entry point & command-line tools
 ├── servers.py    systemd services, console, stats
 ├── create.py     Paper / Vanilla / Fabric / Purpur downloads, Java management
+├── soulshale.py  Soulshale (Rust server) releases, checksums, install
 ├── backups.py    zip backups & restore
 ├── updates.py    server jar & Modrinth plugin updates
 ├── crash.py      crash diagnosis
@@ -247,7 +249,7 @@ rm -rf /var/lib/astral
 
 **Does it work with modpacks?** — Import the modpack's server folder and choose *script* launch mode if it ships its own `run.sh`.
 
-**Does it support Bedrock?** — No, Java Edition only (Geyser works as a plugin, though).
+**Does it support Bedrock?** — Java Edition only in the panel (Geyser works as a plugin). Soulshale servers have their own early Bedrock support, configured in `soulshale.toml`.
 
 ## 🤝 Contributing
 

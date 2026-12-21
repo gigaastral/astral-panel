@@ -25,7 +25,7 @@ CHECK_EVERY = 6 * 3600
 FIRST_CHECK = 300
 MODRINTH = "https://api.modrinth.com/v2"
 PLUGIN_LOADERS = ["paper", "spigot", "bukkit", "purpur"]
-JAR_TYPES = ("paper", "purpur", "vanilla", "fabric")
+JAR_TYPES = ("paper", "purpur", "vanilla", "fabric", "soulshale")
 SAFE_NAME = re.compile(r"[^\w.+-]")
 _HASH = {}
 _NEXT = {}          # id -> quando fare il prossimo controllo automatico
@@ -168,6 +168,9 @@ def target(s, mode=None):
         return None
     mode = mode or s["auto_update"]
     latest = s["update_mode"] == "latest"
+    if s["type"] == "soulshale":
+        import soulshale
+        return soulshale.newest(s, jump=mode == "version")
     if mode == "version" and s["type"] != "fabric":   # con Fabric le mod vanno aggiornate a mano
         for nv in create.versions(s["type"]):
             if create._vkey(nv) <= create._vkey(s["version"]):
@@ -211,9 +214,9 @@ def stage_jar(job, sid, t):
     if jump:
         job.step(2, f"Backup prima di passare a Minecraft {t['version']}…")
         backups.create(job, sid, "prima-" + t["version"])
-        need = create.java_needed(t["version"])
+        need = create.java_needed(t["version"]) if s["type"] != "soulshale" else 0
         cur = next((j["major"] for j in create.javas() if j["path"] == os.path.realpath(s["java"])), 0)
-        if not store.DEMO and cur < need:
+        if not store.DEMO and need and cur < need:
             java = create.pick_java(need)
             if not java:
                 create.install_java(job, need)
@@ -228,6 +231,9 @@ def stage_jar(job, sid, t):
         time.sleep(1.5)
         with open(dest, "wb") as f:
             f.write(b"x" * 60000)
+    elif s["type"] == "soulshale":      # programma + soulshale-gnu ecc.: finiscono tutti accanto al server
+        import soulshale
+        soulshale.fetch(job, t["release"], staging(s, "server"), 10, 90)
     else:
         create.download(t["url"], dest, job, 10, 90)
         _check(dest, t["checks"])
