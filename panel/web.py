@@ -26,6 +26,7 @@ import checkup
 import invites
 import region
 import clone
+import migrate
 import crash
 import events
 import extras
@@ -937,6 +938,22 @@ def route(h, method, path, q, b, user):  # noqa: C901 - un solo posto per tutte 
                 return {"ok": True}
             raise ValueError("Azione sconosciuta")
         return dict(extras.map_info(s), plugins=updates.has_plugins(s))
+
+    if sub == "/migrate":
+        need_admin(user)
+        kind, ver = str(b.get("type") or q.get("type") or ""), str(b.get("version") or q.get("version") or "")
+        if method == "POST":
+            pl = migrate.plan(s, kind, ver)
+            if not pl["ok"]:
+                raise ValueError(" ".join(pl["blockers"]))
+            if jobs.busy(sid, {"restore", "clone", "migrate"}):
+                raise ValueError("C'è già una copia, un ripristino o una migrazione in corso")
+            j = jobs.start("migrate", sid, user, lambda jb: migrate.run(jb, sid, user, kind, ver, str(b.get("name") or ""),
+                                                                      str(b.get("mem") or ""), bool(b.get("start"))),
+                           f"Migro {s['name']} verso {migrate.LABEL.get(kind, kind)}")
+            auth.audit(user, sid, "server:migrate", f"{kind} {ver}")
+            return {"job": j["id"]}
+        return migrate.plan(s, kind, ver)
 
     if sub == "/clone" and method == "POST":
         need_admin(user)
