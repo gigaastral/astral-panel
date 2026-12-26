@@ -68,7 +68,7 @@ def create(job, sid, label="manuale"):
             files += [os.path.join(root, n) for n in names if not n.endswith(".lock")]
         total = max(1, sum(os.path.getsize(f) for f in files if os.path.isfile(f)))
         done = 0
-        with zipfile.ZipFile(dest + ".part", "w", zipfile.ZIP_DEFLATED, compresslevel=5) as z:
+        with zipfile.ZipFile(dest + ".part", "w", zipfile.ZIP_DEFLATED, compresslevel=5, strict_timestamps=False) as z:   # file con data prima del 1980: 1/1/1980
             for f in files:
                 try:
                     z.write(f, os.path.relpath(f, s["dir"]))
