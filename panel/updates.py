@@ -33,7 +33,10 @@ _NEXT = {}          # id -> quando fare il prossimo controllo automatico
 
 # ---------- utilità ----------
 def has_plugins(s):
-    return s["type"] in ("paper", "purpur", "fabric", "custom", "forge", "neoforge", "velocity")
+    # Soulshale supports native/WASM plugins and, optionally, Bukkit/Spigot/Paper jars
+    # through its Open Bukkit Layer. Its plugins/ directory is managed like the other
+    # plugin servers; the UI labels this integration as experimental.
+    return s["type"] in ("paper", "purpur", "fabric", "custom", "forge", "neoforge", "velocity", "soulshale")
 
 
 def plugdir(s):
@@ -46,9 +49,10 @@ def loaders(s):
 
 # In che ordine preferire le versioni di un plugin: su Paper la build «paper», non quella per Spigot
 MOD_TYPES = ("fabric", "forge", "neoforge")
-LOADERS = {"fabric": ["fabric"], "forge": ["forge"], "neoforge": ["neoforge", "forge"], "velocity": ["velocity"]}
+LOADERS = {"fabric": ["fabric"], "forge": ["forge"], "neoforge": ["neoforge", "forge"], "velocity": ["velocity"],
+           "soulshale": ["paper", "spigot", "bukkit"]}
 PREFER = {"fabric": ["fabric"], "forge": ["forge"], "neoforge": ["neoforge", "forge"], "velocity": ["velocity"], "paper": ["paper", "spigot", "bukkit"], "purpur": ["purpur", "paper", "spigot", "bukkit"],
-          "spigot": ["spigot", "bukkit"], "bukkit": ["bukkit", "spigot"]}
+          "spigot": ["spigot", "bukkit"], "bukkit": ["bukkit", "spigot"], "soulshale": ["paper", "spigot", "bukkit"]}
 
 
 def prefer(s):

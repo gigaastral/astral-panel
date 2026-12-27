@@ -9,7 +9,7 @@ import mc
 import optimize
 import servers
 
-BACKEND_TYPES = ("paper", "purpur")
+BACKEND_TYPES = ("paper", "purpur", "soulshale")
 
 
 def _short(s):
@@ -82,7 +82,7 @@ def apply(proxy, order, online):
     lst = {s["id"]: s for s in servers.all_servers()}
     order = [sid for sid in order if sid in lst and lst[sid]["type"] in BACKEND_TYPES and sid != proxy["id"]]
     if not order:
-        raise ValueError("Scegli almeno un server Paper o Purpur da mettere dietro il proxy")
+        raise ValueError("Scegli almeno un server Paper, Purpur o Soulshale da mettere dietro il proxy")
     for sid in order:
         if int(lst[sid]["port"]) == int(proxy["port"]):
             raise ValueError(f"«{lst[sid]['name']}» usa la stessa porta del proxy: cambiagliela (es. 25566)")
@@ -119,6 +119,13 @@ def apply(proxy, order, online):
     missing = []
     for sid in order:
         s = lst[sid]
+        if s["type"] == "soulshale":
+            import soulcfg
+            # Soulshale's backend stays online-mode=true; the proxy supplies the
+            # authenticated profile after validating the modern-forwarding secret.
+            soulcfg.write(s, {"proxy": {"velocity-secret": sec,
+                                         "allow-direct-connections": False}})
+            continue
         pg = os.path.join(s["dir"], "config", "paper-global.yml")
         if not os.path.isfile(pg):
             missing.append(s["name"])
@@ -144,6 +151,12 @@ def apply(proxy, order, online):
 
 def remove_backend(s):
     """Toglie un server dalla rete: torna raggiungibile da solo."""
+    if s["type"] == "soulshale":
+        import soulcfg
+        # Clear forwarding without overwriting the backend's chosen online-mode.
+        soulcfg.write(s, {"proxy": {"velocity-secret": "",
+                                     "allow-direct-connections": True}})
+        return
     pg = os.path.join(s["dir"], "config", "paper-global.yml")
     if os.path.isfile(pg):
         with open(pg, encoding="utf-8") as f:

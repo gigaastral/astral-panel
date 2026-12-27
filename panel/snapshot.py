@@ -31,6 +31,10 @@ def _files(s):
         p = os.path.join(d, n)
         if os.path.isfile(p) and any(fnmatch.fnmatch(n, g) for g in ROOT_FILES):
             out.append(n)
+        # A Soulshale release is a native executable plus optional companion binaries,
+        # not a .jar. Keep them in snapshots so a rollback really restores the old build.
+        elif s.get("type") == "soulshale" and os.path.isfile(p) and (n == "soulshale" or n.startswith("soulshale-")):
+            out.append(n)
     for sub in ("config", pd):
         base = os.path.join(d, sub)
         if not os.path.isdir(base):
@@ -38,15 +42,22 @@ def _files(s):
         for root, dirs, names in os.walk(base):
             rel = os.path.relpath(root, d)
             depth = rel.count(os.sep)
-            if sub == pd and depth >= 1:        # dentro i plugin: solo il primo livello delle loro cartelle
+            native_soul = sub == pd and s.get("type") == "soulshale"
+            if native_soul and rel.replace("\\", "/").startswith("plugins/openbukkit"):
                 dirs[:] = []
-            if sub == pd and depth >= 2:
+                continue
+            if sub == pd and (depth >= 1 if not native_soul else depth >= 2):
+                dirs[:] = []
+            if sub == pd and depth >= 2 and not native_soul:
                 continue
             for n in names:
                 p = os.path.join(root, n)
                 big = os.path.getsize(p) > MAX_CFG
                 if sub == pd and depth == 0 and n.endswith((".jar", ".jar.disabled")):
                     out.append(os.path.join(rel, n))
+                elif native_soul and n.endswith((".jar", ".jar.disabled", ".soul", ".wasm", ".so", ".dll", ".dylib", "plugin.toml", "config.toml")):
+                    if not big:
+                        out.append(os.path.join(rel, n))
                 elif not big and n.endswith((".yml", ".yaml", ".toml", ".json", ".properties", ".conf", ".txt")):
                     out.append(os.path.join(rel, n))
     return out

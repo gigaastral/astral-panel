@@ -7,6 +7,7 @@ import zipfile
 
 import mc
 import servers
+import soulcfg
 
 NAME_RE = re.compile(r"^[\w.-]{1,40}$")
 SUFFIXES = ("_nether", "_the_end")
@@ -33,9 +34,44 @@ def listing(s):
         extra = [x for x in (n + "_nether", n + "_the_end") if os.path.isdir(os.path.join(s["dir"], x))]
         out.append({"name": n, "current": n == cur, "size": _size(p) + sum(_size(os.path.join(s["dir"], x)) for x in extra),
                     "mtime": int(os.path.getmtime(os.path.join(p, "level.dat"))), "dims": extra})
+    if s.get("type") == "soulshale":
+        _, cfg = soulcfg.read(s)
+        seen = set()
+        for m in re.finditer(r"(?m)^\[extra-worlds\.([A-Za-z0-9_-]+)\]\s*(?:#.*)?$", cfg):
+            name = m.group(1)
+            if name in seen:
+                continue
+            seen.add(name)
+            path = os.path.join(s["dir"], cur, "dimensions", "minecraft", name)
+            out.append({"name": name, "current": False, "extra": True,
+                        "size": _size(path) if os.path.isdir(path) else 0,
+                        "mtime": int(os.path.getmtime(os.path.join(path, "level.dat")))
+                        if os.path.isfile(os.path.join(path, "level.dat")) else 0,
+                        "path": os.path.relpath(path, s["dir"]), "dims": [],
+                        "generator": soulcfg.get(cfg, "generator", "extra-worlds." + name, "normal"),
+                        "environment": soulcfg.get(cfg, "environment", "extra-worlds." + name, "normal")})
     if not any(w["current"] for w in out):
         out.insert(0, {"name": cur, "current": True, "size": 0, "mtime": 0, "dims": [], "missing": True})
     return {"worlds": out, "current": cur, "running": servers.st(s["id"])["active"] == "active"}
+
+
+def add_extra(s, name, environment="normal", generator="normal", seed="", structures=True):
+    if s.get("type") != "soulshale":
+        raise ValueError("I mondi extra nativi sono una funzione Soulshale")
+    name = _check_name(name)
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,40}", name):
+        raise ValueError("Per un mondo extra usa solo lettere, numeri, trattini e trattini bassi")
+    if environment not in ("normal", "nether", "the_end"):
+        raise ValueError("Ambiente non valido")
+    if generator not in ("normal", "flat", "void", "amplified", "large_biomes"):
+        raise ValueError("Generatore non valido")
+    _, cfg = soulcfg.read(s)
+    section = "extra-worlds." + name
+    if re.search(rf"(?m)^\[{re.escape(section)}\]\s*(?:#.*)?$", cfg):
+        raise ValueError("Esiste già un mondo extra con questo nome")
+    soulcfg.write(s, {section: {"environment": environment, "generator": generator,
+                               "seed": str(seed).strip()[:60], "generate-structures": bool(structures)}})
+    return name
 
 
 def _check_name(n):
@@ -57,6 +93,19 @@ def switch(s, name, seed=None):
 
 def delete(s, name):
     name = _check_name(name)
+    if s.get("type") == "soulshale":
+        _, cfg = soulcfg.read(s)
+        section = "extra-worlds." + name
+        if re.search(rf"(?m)^\[{re.escape(section)}\]\s*(?:#.*)?$", cfg):
+            if servers.st(s["id"])["active"] == "active":
+                raise ValueError("Spegni Soulshale prima di rimuovere un mondo extra")
+            cur = mc.read_props(s["dir"]).get("level-name") or "world"
+            path = os.path.join(s["dir"], cur, "dimensions", "minecraft", name)
+            root = os.path.realpath(s["dir"])
+            if os.path.isdir(path) and os.path.realpath(path).startswith(root + os.sep):
+                shutil.rmtree(path)
+            soulcfg.remove_section(s, section)
+            return
     if name == (mc.read_props(s["dir"]).get("level-name") or "world"):
         raise ValueError("Non puoi eliminare il mondo attivo: prima passa a un altro")
     for n in (name, name + "_nether", name + "_the_end"):
@@ -103,11 +152,16 @@ def export_zip(job, s, name):
     shutil.rmtree(out_dir, ignore_errors=True)
     os.makedirs(out_dir, exist_ok=True)
     dest = os.path.join(out_dir, f"{name}_{time.strftime('%Y-%m-%d')}.zip")
-    dirs = [n for n in (name, name + "_nether", name + "_the_end") if os.path.isdir(os.path.join(s["dir"], n))]
+    info = next((w for w in listing(s)["worlds"] if w["name"] == name), None)
+    if info and info.get("extra"):
+        rel = info["path"]
+        dirs = [rel] if os.path.isdir(os.path.join(s["dir"], rel)) else []
+    else:
+        dirs = [n for n in (name, name + "_nether", name + "_the_end") if os.path.isdir(os.path.join(s["dir"], n))]
     if not dirs:
         raise FileNotFoundError("Mondo non trovato")
     running = servers.st(s["id"])["active"] == "active"
-    if running and name == (mc.read_props(s["dir"]).get("level-name") or "world"):
+    if running and (info and info.get("extra") or name == (mc.read_props(s["dir"]).get("level-name") or "world")):
         try:
             servers.capture(s, "save-all flush", 3)
         except Exception:  # noqa: BLE001

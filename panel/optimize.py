@@ -8,6 +8,7 @@ import shutil
 import time
 
 import servers
+import soulcfg
 
 AIKAR = ("-XX:+UseG1GC -XX:+ParallelRefProcEnabled -XX:MaxGCPauseMillis=200 -XX:+UnlockExperimentalVMOptions "
          "-XX:+DisableExplicitGC -XX:+AlwaysPreTouch -XX:G1NewSizePercent=30 -XX:G1MaxNewSizePercent=40 "
@@ -109,6 +110,15 @@ def recommended_mem(s):
 
 
 def preview(s):
+    if s["type"] == "soulshale":
+        _, text = soulcfg.read(s)
+        profile = soulcfg.get(text, "profile", default="balanced")
+        return {"native": True, "profile": profile,
+                "profiles": [{"id": k, "title": label} for k, label in (
+                    ("balanced", "Balanced (consigliato)"), ("performance", "Performance (meno carico)"),
+                    ("spigot", "Spigot (compatibilità e leggerezza)"), ("crowd", "Crowd (molti giocatori vicini)"),
+                    ("vanilla", "Vanilla (comportamento originale)"))], "items": [], "supported_yaml": False,
+                "undo": bool(_backups(s))}
     items = []
     if s["type"] in PAPERISH:
         cache = {}
@@ -132,7 +142,7 @@ def preview(s):
                              "collector lavora sempre. Lascio circa 2 GB al sistema e agli altri server accesi.",
                       "current": f"{s['mem']} / {s['min_mem']}", "value": f"{rec}G", "found": True,
                       "done": abs(cur - rec) < 0.01 and s["min_mem"] == s["mem"], "on": True})
-    return {"items": items, "supported_yaml": s["type"] in PAPERISH, "undo": bool(_backups(s))}
+    return {"native": False, "items": items, "supported_yaml": s["type"] in PAPERISH, "undo": bool(_backups(s))}
 
 
 def _bdir(s):
@@ -147,6 +157,23 @@ def _backups(s):
 
 
 def apply(s, ids):
+    if s["type"] == "soulshale":
+        choices = [x.split(":", 1)[1] for x in ids if x.startswith("profile:")]
+        if not choices or choices[0] not in {"balanced", "performance", "spigot", "crowd", "vanilla"}:
+            raise ValueError("Scegli un profilo Soulshale valido")
+        _, old = soulcfg.read(s)
+        current = soulcfg.get(old, "profile", default="balanced")
+        if current == choices[0]:
+            raise ValueError("Questo profilo è già attivo")
+        bk = os.path.join(_bdir(s), time.strftime("%Y-%m-%d_%H-%M-%S"))
+        os.makedirs(bk, exist_ok=True)
+        path = os.path.join(s["dir"], "soulshale.toml")
+        if os.path.isfile(path):
+            shutil.copy2(path, os.path.join(bk, "soulshale.toml"))
+        with open(os.path.join(bk, "settings.json"), "w") as f:
+            json.dump({"mem": s["mem"], "min_mem": s["min_mem"], "jvm_args": s["jvm_args"]}, f)
+        soulcfg.write(s, {"": {"profile": choices[0]}})
+        return [f"Profilo Soulshale: {current} → {choices[0]}"]
     ids = set(ids)
     pv = {i["id"]: i for i in preview(s)["items"]}
     todo = [i for i in ids if i in pv and pv[i]["found"] and not pv[i]["done"]]

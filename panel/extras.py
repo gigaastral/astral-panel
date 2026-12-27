@@ -50,7 +50,8 @@ def public_servers():
         d = {"id": s["id"], "name": s["name"], "state": servers.state_of(s), "address": s.get("public_address") or "",
              "version": p.get("version") or s["version"], "motd": p.get("motd") or mc.strip_codes(mc.read_props(s["dir"]).get("motd", "")),
              "players": p.get("players", 0), "max": p.get("max", 0), "names": list(p.get("sample") or []),
-             "icon": has_icon(s), "boards": None, "map": bool(s.get("public_map")) and map_info(s)["ready"]}
+             "icon": has_icon(s), "boards": None,
+             "map": bool(s.get("public_map")) and map_supported(s) and map_info(s)["ready"]}
         if s.get("public_stats"):
             try:
                 d["boards"] = world.leaderboards(s, top=5)
@@ -63,6 +64,24 @@ def public_servers():
 # ---------- mappa (BlueMap) ----------
 def _bm_dir(s):
     return os.path.join(s["dir"], "plugins", "BlueMap")
+
+
+def map_supported(s):
+    if s["type"] in ("paper", "purpur"):
+        return True
+    if s["type"] != "soulshale":
+        return False
+    import mc
+    import soulcfg
+    level = mc.read_props(s["dir"]).get("level-name") or "world"
+    world = os.path.join(s["dir"], level)
+    # Existing worlds keep their format even if the setting for future worlds changed.
+    if os.path.isfile(os.path.join(world, "soulshale", "format")):
+        return False
+    if os.path.isdir(os.path.join(world, "region")):
+        return True
+    _, cfg = soulcfg.read(s)
+    return soulcfg.get(cfg, "world-format", "storage", "soulshale") == "anvil"
 
 
 def map_info(s):

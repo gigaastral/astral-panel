@@ -20,6 +20,9 @@ import modpack
 import netspeed
 import network
 import optimize
+import soulplugins
+import soulprops
+import soulsettings
 import snapshot
 import worlds
 import checkup
@@ -262,6 +265,8 @@ class Handler(BaseHTTPRequestHandler):
     def map_proxy(self, sid, sub, query):
         s = servers.get(sid)
         user = self.current_user()
+        if not extras.map_supported(s):
+            raise ApiError(404, "BlueMap non è disponibile con questo formato del mondo")
         if not (user and auth.can(user, sid)) and not (s.get("public") and s.get("public_map")):
             raise ApiError(401, "Serve il login")
         if not sub:
@@ -319,7 +324,7 @@ def server_detail(user, s):
              jobs=jobs.visible(lambda j: j["server"] == s["id"]), plugins=updates.has_plugins(s),
              jar_updates=updates.can_update_jar(s), pending=updates.pending_summary(s),
              discord_events=notify.EVENTS, health=health.summary(s), modpack=s.get("modpack"),
-             bedrock_port=bedrock.bedrock_port(s))
+             bedrock_port=bedrock.bedrock_port(s), map_supported=extras.map_supported(s))
     if "console" in d["perms"] or auth.is_admin(user):
         try:
             d["crash"] = crash.latest_crash(s)
@@ -865,6 +870,33 @@ def route(h, method, path, q, b, user):  # noqa: C901 - un solo posto per tutte 
                 out["error"] = "Non riesco a controllare gli aggiornamenti: " + str(e)
         return out
 
+    if sub == "/soul-settings":
+        need(user, sid, "settings")
+        if s["type"] != "soulshale":
+            raise ValueError("Questa pagina è riservata ai server Soulshale")
+        if method == "POST":
+            out = soulsettings.change(s, str(b.get("action", "")), str(b.get("key", "")), str(b.get("value", "")))
+            auth.audit(user, sid, "soulshale:setting:" + str(b.get("action", "")), str(b.get("key", "")))
+            return out
+        return soulsettings.query(s, str(q.get("q", ""))[:80], str(q.get("key", ""))[:180])
+
+    if sub == "/soul-plugins":
+        need(user, sid, "files")
+        if method == "POST":
+            name = soulplugins.toggle(s, str(b.get("file", "")))
+            auth.audit(user, sid, "soulshale:plugin:toggle", name)
+            return {"file": name}
+        return soulplugins.listing(s)
+
+    if sub == "/soul-properties":
+        need(user, sid, "settings")
+        if method == "POST":
+            key = str(b.get("key", ""))
+            soulprops.update(s, key, b.get("value", ""))
+            auth.audit(user, sid, "soulshale:property", key)
+            return soulprops.listing(servers.get(sid))
+        return soulprops.listing(s)
+
     if sub.startswith("/plugins"):
         need(user, sid, "files")
         if not updates.has_plugins(s):
@@ -923,6 +955,8 @@ def route(h, method, path, q, b, user):  # noqa: C901 - un solo posto per tutte 
         return None
 
     if sub == "/map":
+        if not extras.map_supported(s):
+            raise ValueError("BlueMap richiede Paper/Purpur o Soulshale con mondo in formato Anvil")
         if method == "POST":
             need(user, sid, "files")
             a = b.get("action")
@@ -992,7 +1026,10 @@ def route(h, method, path, q, b, user):  # noqa: C901 - un solo posto per tutte 
                 optimize.undo(s)
                 auth.audit(user, sid, "optimize:undo")
                 return dict(optimize.preview(servers.get(sid)), done=["Annullato: tornato come prima"])
-            done = optimize.apply(s, [str(x) for x in b.get("ids") or []])
+            ids = [str(x) for x in b.get("ids") or []]
+            if b.get("profile"):
+                ids = ["profile:" + str(b["profile"])]
+            done = optimize.apply(s, ids)
             auth.audit(user, sid, "optimize:apply", ", ".join(done))
             return dict(optimize.preview(servers.get(sid)), done=done)
         return optimize.preview(s)
@@ -1020,6 +1057,12 @@ def route(h, method, path, q, b, user):  # noqa: C901 - un solo posto per tutte 
         need(user, sid, "files")
         if method == "POST":
             a = b.get("action")
+            if a == "extra-new":
+                need(user, sid, "settings")
+                n = worlds.add_extra(s, b.get("name", ""), b.get("environment", "normal"),
+                                     b.get("generator", "normal"), b.get("seed", ""), bool(b.get("structures", True)))
+                auth.audit(user, sid, "world:extra-new", n)
+                return dict(worlds.listing(s), note="Il mondo extra viene caricato al prossimo riavvio")
             if a in ("switch", "new"):
                 need(user, sid, "settings")
                 n = worlds.switch(s, b.get("name", ""), b.get("seed") if a == "new" else None)

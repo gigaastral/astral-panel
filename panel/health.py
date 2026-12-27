@@ -8,8 +8,9 @@ import notify
 import servers
 import store
 
-TPS_TYPES = {"paper", "purpur", "folia", "spigot", "pufferfish", "leaf"}
-TPS_RE = re.compile(r"TPS from last 1m, 5m, 15m: \*?([\d.]+)")
+TPS_TYPES = {"paper", "purpur", "folia", "spigot", "pufferfish", "leaf", "soulshale"}
+TPS_RE = re.compile(r"TPS from last (?:1m, 5m, 15m|5s, 1m, 5m): \*?([\d.]+)")
+SOUL_MSPT_RE = re.compile(r"([\d.]+)/([\d.]+)/([\d.]+), ([\d.]+)/([\d.]+)/([\d.]+), ([\d.]+)/([\d.]+)/([\d.]+)")
 MSPT_RE = re.compile(r"◴ ([\d.]+)/([\d.]+)/([\d.]+), ([\d.]+)/([\d.]+)/([\d.]+), ([\d.]+)/([\d.]+)/([\d.]+)")
 HIDE_RE = re.compile(r"TPS from last 1m|Server tick times \(avg/min/max\)|: ◴ ")
 PROBES = []          # orari "HH:MM:SS" delle domande del pannello: quelle risposte non si vedono in console
@@ -20,7 +21,8 @@ COOLDOWN = 1800
 
 def hidden(line):
     """Le risposte a tps/mspt chieste dal pannello non sporcano la console."""
-    if not HIDE_RE.search(line):
+    if not (HIDE_RE.search(line) or "TPS from last 5s" in line
+            or ("System chat:" in line and SOUL_MSPT_RE.search(line))):
         return False
     m = re.match(r"^\[(\d\d:\d\d:\d\d)", line)
     return bool(m) and m.group(1) in PROBES
@@ -43,17 +45,19 @@ def probe(s):
         return
     PROBES[:] = (PROBES + _probe_times())[-40:]
     try:
-        servers.RUNNER.send(s, "tps")
-        servers.RUNNER.send(s, "mspt")
+        prefix = "soulshale:" if s["type"] == "soulshale" else ""
+        servers.RUNNER.send(s, prefix + "tps")
+        servers.RUNNER.send(s, prefix + "mspt")
     except Exception:  # noqa: BLE001
         return
     time.sleep(2)
     text = servers.console_read(s, pos, raw=True)["text"]
     m = TPS_RE.search(text)
     x["tps"] = min(20.0, float(m.group(1))) if m else None
-    m = MSPT_RE.search(text)
-    x["mspt"] = float(m.group(7)) if m else None
-    x["mspt_max"] = float(m.group(9)) if m else None
+    m = (SOUL_MSPT_RE if s["type"] == "soulshale" else MSPT_RE).search(text)
+    avg_group, max_group = ((4, 6) if s["type"] == "soulshale" else (7, 9))
+    x["mspt"] = float(m.group(avg_group)) if m else None
+    x["mspt_max"] = float(m.group(max_group)) if m else None
     x["lag_n"] = x.get("lag_n", 0) + 1 if x["tps"] is not None and x["tps"] < 15 else 0
     if x["lag_n"] == 3:
         alert(s, "lag", f"🐢 Il server lagga: {x['tps']:.1f} TPS" + (f", {x['mspt']:.0f} ms per tick" if x["mspt"] else "")

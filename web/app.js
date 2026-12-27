@@ -256,9 +256,9 @@ const can=p=>A.srv&&A.srv.perms.includes(p);
 async function server(v,sid,tab){
   const s=await loadSrv(sid);
   head(s.name,tab==='overview'||TABS.some(t=>t[0]===tab)||['chat','stats','polls'].includes(tab)?'#/':`#/s/${enc(sid)}/more`);
-  const navTab=['backups','tasks','settings','updates','plugins','crash','map','heavy','bedrock','optimize','snapshots','worlds','logs','bridge','network','activity','migrate'].includes(tab)?'more':['chat','stats','polls'].includes(tab)?'players':tab;
+  const navTab=['backups','tasks','settings','updates','plugins','crash','map','heavy','bedrock','optimize','snapshots','worlds','logs','bridge','network','activity','migrate','soul-settings'].includes(tab)?'more':['chat','stats','polls'].includes(tab)?'players':tab;
   setNav(TABS.filter(t=>!t[3]||can(t[3])).map(t=>({href:`#/s/${enc(sid)}/${t[0]}`,label:T(t[1]),icon:t[2],on:t[0]===navTab})));
-  ({overview,console:consoleView,players,files:filesView,more,backups:backupsView,tasks:tasksView,settings:settingsView,updates:updatesView,plugins:pluginsView,crash:crashView,heavy:heavyView,chat:chatView,stats:statsView,map:mapView,bedrock:bedrockView,optimize:optimizeView,snapshots:snapshotsView,worlds:worldsView,logs:logsView,polls:pollsView,bridge:bridgeView,network:networkView,activity:activityView,migrate:migrateView}[tab]||overview)(v,sid);
+  ({overview,console:consoleView,players,files:filesView,more,backups:backupsView,tasks:tasksView,settings:settingsView,updates:updatesView,plugins:pluginsView,crash:crashView,heavy:heavyView,chat:chatView,stats:statsView,map:mapView,bedrock:bedrockView,optimize:optimizeView,snapshots:snapshotsView,worlds:worldsView,logs:logsView,polls:pollsView,bridge:bridgeView,network:networkView,activity:activityView,migrate:migrateView,'soul-settings':soulSettingsView}[tab]||overview)(v,sid);
 }
 
 function quickCard(sid){const q=(A.srv.settings.quick||[]).map((c,i)=>[c,i]).filter(([c])=>c.all||can('console'));
@@ -284,7 +284,7 @@ function overview(v,sid){
     $('#amsg').hidden=!s.msg;$('#amsg').textContent=s.msg?T(s.msg):'';
     if(pc){$('#b-start').disabled=!['offline','crashed','paused'].includes(st);$('#b-stop').disabled=st!=='online';$('#b-restart').disabled=st!=='online';$('#killrow').hidden=!['stopping','starting'].includes(st)}
     $$('.quick .btn,[data-qi]',v).forEach(b=>b.disabled=st!=='online');
-    $('#meters').innerHTML=meter('CPU',s.cpu,T('{0}% della macchina',s.cpu.toFixed(0)))+meter(T('Memoria'),100*s.mem/memB(s.settings.mem),T('{0} di {1}',fmtB(s.mem),s.settings.mem))
+    $('#meters').innerHTML=meter('CPU',s.cpu,T('{0}% della macchina',s.cpu.toFixed(0)))+(s.type==='soulshale'?`<div class="meta">${T('Memoria usata')}: ${fmtB(s.mem)}</div>`:meter(T('Memoria'),100*s.mem/memB(s.settings.mem),T('{0} di {1}',fmtB(s.mem),s.settings.mem)))
       +healthHtml(s)+`<div class="meta">${s.uptime?T('Acceso da {0} · ',fmtUp(s.uptime)):''}${esc(typeName(s.type))} ${esc(s.version)} · ${T('porta {0}',s.port)}</div>`;
     $('#jobs').innerHTML=jobsCard(s.jobs);
     const pend=s.pending&&[s.pending.jar&&s.pending.jar.label,...s.pending.plugins].filter(Boolean);
@@ -451,7 +451,7 @@ function filesView(v,sid){
 
 /* altro */
 function more(v,sid){const s=A.srv,lk=(h,ic,t,sub)=>`<a class="list-row" href="#/s/${enc(sid)}/${h}">${ic}<span class="grow"><b>${T(t)}</b><span class="sub">${T(sub)}</span></span></a>`;
-  v.innerHTML=`<div class="card">${[can('backups')&&lk('backups',I.box,'Backup','Copie di sicurezza del mondo e dei file'),can('schedules')&&lk('tasks',I.clock,'Pianificazioni','Riavvii, backup, comandi e annunci automatici'),can('console')&&lk('heavy',I.cpu||I.box,'Chunk pesanti','Trova farm e macchine che fanno laggare'),s.plugins&&can('files')&&lk('plugins',I.puzzle,s.type==='fabric'?'Mod':'Plugin','Installa e aggiorna da Modrinth'),s.jar_updates&&can('settings')&&lk('updates',I.up,'Aggiornamenti','Nuove build e nuove versioni di Minecraft'),can('console')&&lk('crash',I.alert,'Diagnosi dei crash','Perché il server si è fermato e come rimediare'),s.plugins&&lk('map',I.map,'Mappa del mondo (BlueMap)','Mappa 3D con BlueMap, dentro il pannello'),s.type==='velocity'&&A.me.admin&&lk('network',I.box,'Rete di server','Collega più server dietro questo proxy'),s.type!=='velocity'&&can('files')&&lk('worlds',I.map,'Mondi','Cambia, carica e scarica i mondi'),['paper','purpur','fabric'].includes(s.type)&&can('settings')&&lk('bedrock',I.people,'Giocatori Bedrock','Telefono, Xbox, Switch e PS con Geyser'),s.type!=='soulshale'&&can('settings')&&lk('optimize',I.up,'Ottimizza','Meno lag su macchine piccole come la PS4'),s.plugins&&can('settings')&&lk('snapshots',I.restart,'Punti di ripristino','Torna a prima di un aggiornamento'),can('settings')&&lk('bridge',I.chat,'Chat su Discord','Collega la chat di gioco a un canale Discord'),can('console')&&lk('logs',I.file,'Cerca nei log','Chi ha detto cosa, chi è entrato, errori passati'),A.me.admin&&s.type!=='velocity'&&lk('migrate',I.restart,'Migra a un altro tipo','Da Paper a Soulshale, Forge, Fabric… in una copia nuova'),A.me.admin&&lk('activity',I.clock,'Registro attività','Chi ha fatto cosa su questo server'),can('settings')&&lk('settings',I.gear,'Impostazioni','Gioco, memoria, Java, aggiornamenti, Discord')].filter(Boolean).join('')||`<div class="empty">${T('Nessuna altra sezione per il tuo account')}</div>`}</div>
+  v.innerHTML=`<div class="card">${[can('backups')&&lk('backups',I.box,'Backup','Copie di sicurezza del mondo e dei file'),can('schedules')&&lk('tasks',I.clock,'Pianificazioni','Riavvii, backup, comandi e annunci automatici'),can('console')&&lk('heavy',I.cpu||I.box,'Chunk pesanti','Trova farm e macchine che fanno laggare'),s.plugins&&can('files')&&lk('plugins',I.puzzle,s.type==='fabric'?'Mod':'Plugin','Installa e aggiorna da Modrinth'),s.jar_updates&&can('settings')&&lk('updates',I.up,'Aggiornamenti','Nuove build e nuove versioni di Minecraft'),can('console')&&lk('crash',I.alert,'Diagnosi dei crash','Perché il server si è fermato e come rimediare'),s.map_supported&&lk('map',I.map,'Mappa del mondo (BlueMap)','Mappa 3D del mondo, quando il plugin è compatibile'),s.type==='velocity'&&A.me.admin&&lk('network',I.box,'Rete di server','Collega più server dietro questo proxy'),s.type!=='velocity'&&can('files')&&lk('worlds',I.map,'Mondi','Cambia, carica e scarica i mondi'),['paper','purpur','fabric','soulshale'].includes(s.type)&&can('settings')&&lk('bedrock',I.people,'Giocatori Bedrock','Telefono, Xbox, Switch e PS'),can('settings')&&lk('optimize',I.up,'Ottimizza','Meno lag su macchine piccole come la PS4'),s.plugins&&can('settings')&&lk('snapshots',I.restart,'Punti di ripristino','Torna a prima di un aggiornamento'),can('settings')&&lk('bridge',I.chat,'Chat su Discord','Collega la chat di gioco a un canale Discord'),can('console')&&lk('logs',I.file,'Cerca nei log','Chi ha detto cosa, chi è entrato, errori passati'),s.type==='soulshale'&&can('settings')&&lk('soul-settings',I.gear,'Tutte le impostazioni Soulshale','Cerca, leggi, modifica e ripristina ogni chiave'),A.me.admin&&s.type!=='velocity'&&lk('migrate',I.restart,'Migra a un altro tipo','Da Paper a Soulshale, Forge, Fabric… in una copia nuova'),A.me.admin&&lk('activity',I.clock,'Registro attività','Chi ha fatto cosa su questo server'),can('settings')&&lk('settings',I.gear,'Impostazioni','Gioco, memoria, Java, aggiornamenti, Discord')].filter(Boolean).join('')||`<div class="empty">${T('Nessuna altra sezione per il tuo account')}</div>`}</div>
   <div class="card"><h2>${T('Informazioni')}</h2><div class="meta">${T('Tipo: {0}',esc(typeName(s.type)))} ${esc(s.version)}<br>${T('Porta: {0}',s.port)}<br>${T('Cartella: ')}<code>${esc(s.dir)}</code><br>${T('Utente di sistema: {0}',esc(s.user))}<br>${T('Codice: {0}',esc(s.id))}</div></div>`}
 
 function backupsView(v,sid){
@@ -484,7 +484,9 @@ function backupsView(v,sid){
 }
 
 function rollbackSheet(sid,name,when,done){
-  api(`/api/servers/${enc(sid)}/regions`).then(r=>sheet(`<h3>${T('Riporta indietro una zona')}</h3>
+  api(`/api/servers/${enc(sid)}/regions`).then(r=>{
+    if(!Object.keys(r.dims||{}).length)return sheet(`<h3>${T('Riporta indietro una zona')}</h3><p>${T('Questa funzione lavora su regioni Anvil (.mca). Il mondo attuale non contiene regioni Anvil; per Soulshale il rollback completo dal backup resta disponibile nei Punti di ripristino.')}</p><button class="btn" data-close>${T('Chiudi')}</button>`);
+    sheet(`<h3>${T('Riporta indietro una zona')}</h3>
     <p>${T('I blocchi, le casse e le entità nella zona tornano com\'erano il {0}. Il resto del mondo non cambia. Se il server è acceso lo spengo (con avviso) e poi lo riaccendo.',esc(when))}</p>
     <form id="rbf"><label class="f"><span>${T('Dimensione')}</span><select id="rbd">${Object.entries(r.dims).map(([k,l])=>`<option value="${esc(k)}">${esc(T(l))}</option>`).join('')}</select></label>
     <div class="grid2"><label class="f"><span>${T('Da X')}</span><input type="number" id="rx1" required></label><label class="f"><span>${T('Da Z')}</span><input type="number" id="rz1" required></label></div>
@@ -492,10 +494,16 @@ function rollbackSheet(sid,name,when,done){
     <p class="meta">${T('Le coordinate le vedi in gioco con F3 (riga «XYZ»): mettiti in due angoli opposti della zona. Si lavora a pezzi di 16×16 blocchi, quindi i bordi possono allargarsi un po\'. Massimo 1024×1024 blocchi. Prima di cambiare qualcosa salvo una copia dei file in .astral-rollback.')}</p>
     <div class="grid2"><button class="btn" type="button" data-close>${T('Annulla')}</button><button class="btn bad">${T('Riporta indietro')}</button></div></form>`,el=>{
     el.querySelector('#rbf').onsubmit=e=>{e.preventDefault();const g=id=>+el.querySelector(id).value;
-      act(`/api/servers/${enc(sid)}/rollback`,{backup:name,dim:el.querySelector('#rbd').value,x1:g('#rx1'),z1:g('#rz1'),x2:g('#rx2'),z2:g('#rz2')},T('Rollback avviato')).then(r=>{closeSheet();waitJob(r.job,done);done()})}})).catch(e=>toast(e.message))}
+      act(`/api/servers/${enc(sid)}/rollback`,{backup:name,dim:el.querySelector('#rbd').value,x1:g('#rx1'),z1:g('#rz1'),x2:g('#rx2'),z2:g('#rz2')},T('Rollback avviato')).then(r=>{closeSheet();waitJob(r.job,done);done()})};
+    });
+  }).catch(e=>toast(e.message))}
 
 /* chunk pesanti */
 function heavyView(v,sid){
+  if(A.srv.type==='soulshale'){
+    v.innerHTML=`<div class="card"><h2>${T('Chunk pesanti')}</h2><p class="meta">${T('Soulshale ha un controllo nativo dei chunk più carichi. Il risultato viene mostrato nella console; non richiede la lettura dei file Anvil.')}</p><button class="btn pri wide" id="shc">${T('Analizza i chunk')}</button><pre id="shout" class="console" style="white-space:pre-wrap;margin-top:12px"></pre></div>`;
+    $('#shc').onclick=()=>act(srvBase(sid)+'/command',{command:'soul chunks',capture:true}).then(r=>$('#shout').textContent=r.out||T('Nessun risultato ricevuto'));return;
+  }
   const base=`/api/servers/${enc(sid)}/heavy`;
   Promise.all([api(base),api(`/api/servers/${enc(sid)}/regions`).catch(()=>({dims:{}}))]).then(([r,d])=>{
     v.innerHTML=`<div id="jobs"></div><div class="card"><h2>${T('Chunk pesanti')}</h2><p class="meta" style="margin-top:0">${T('Cerco i chunk con più entità (mob, oggetti a terra) e blocchi che lavorano sempre (tramogge, spawner, fornaci): di solito sono farm o macchine che fanno laggare. Leggo i file del mondo salvati, quindi va bene anche a server spento.')}</p>
@@ -563,7 +571,7 @@ async function settingsView(v,sid){
     ${chk('p-hardcore',yes(p.hardcore),'Hardcore')}${chk('p-enable-command-block',yes(p['enable-command-block']),'Blocchi comandi')}
     <div class="grid2">${txt('p-spawn-protection','Protezione spawn',p['spawn-protection'],'blocchi','number')}${txt('p-level-seed','Seme del mondo',p['level-seed'],'vale per i mondi nuovi')}</div>
     ${txt('p-level-name','Cartella del mondo',p['level-name'])}</div>
-    ${s.type==='soulshale'?`<div class="card"><h2>${T('Avvio')}</h2><p class="meta" style="margin:0">${T('Soulshale è un programma nativo: non usa Java e gestisce da solo la memoria. Le sue impostazioni sono in soulshale.toml, nel gestore file.')}</p></div>`:`<div class="card"><h2>${T('Avvio')}</h2>
+    ${s.type==='soulshale'?`<div class="card"><h2>${T('Avvio')}</h2><p class="meta" style="margin:0 0 10px">${T('Soulshale è un programma nativo: non usa Java e gestisce da solo la memoria.')}</p><a class="btn pri wide" href="#/s/${enc(sid)}/soul-settings">${I.gear}${T('Apri tutte le impostazioni Soulshale')}</a><a class="btn wide" style="margin-top:8px" href="#/s/${enc(sid)}/files">${I.file}${T('Apri i file del server')}</a></div>`:`<div class="card"><h2>${T('Avvio')}</h2>
     <div class="grid2">${txt('s-mem','Memoria massima',st.mem,'es. 4G o 3584M')}${txt('s-min_mem','Memoria iniziale',st.min_mem)}</div>
     <label class="f"><span>Java</span>${javas?sel('s-java',[...javas.map(j=>[j.path,T('Java {0} · {1}',j.major,j.path)]),...(javas.some(j=>j.path===st.java)?[]:[[st.java,st.java]])],st.java):`<input type="text" id="s-java" value="${esc(st.java)}" readonly>`}${A.me.admin?`<small>${T('Ti manca una versione? Installala da Pannello › Java')}</small>`:''}</label>
     <label class="f"><span>${T('Come si avvia')}</span>${sel('s-launch',opt([['jar','Con un file .jar'],['script','Con uno script (es. Forge, NeoForge)']]),st.launch)}</label>
@@ -579,7 +587,7 @@ async function settingsView(v,sid){
     <div id="qlist"></div><button class="btn wide" type="button" id="qadd">${I.plus}${T('Aggiungi un comando')}</button></div>
     <div class="card"><h2>${T('Pagina pubblica')}</h2>${chk('s-public',st.public,'Mostra questo server nella pagina pubblica','Una pagina senza login da dare agli amici: stato, chi è online, indirizzo')}
     ${txt('s-public_address','Indirizzo per entrare',st.public_address,'Quello da scrivere in Minecraft, es. mioserver.duckdns.org')}
-    ${chk('s-public_stats',st.public_stats,'Mostra le classifiche')}${s.plugins?chk('s-public_map',st.public_map,'Mostra la mappa a tutti','Chiunque abbia il link vede la mappa del mondo'):''}
+    ${chk('s-public_stats',st.public_stats,'Mostra le classifiche')}${s.map_supported?chk('s-public_map',st.public_map,'Mostra la mappa a tutti','Chiunque abbia il link vede la mappa del mondo'):''}
     <a class="btn wide" href="/status" target="_blank" rel="noopener" style="margin-top:6px">${T('Apri la pagina pubblica')}</a></div>
     ${s.jar_updates||s.plugins?`<div class="card"><h2>${T('Aggiornamenti automatici')}</h2>
     ${s.jar_updates?`<label class="f"><span>${T('File del server')}</span>${sel('s-auto_update',opt([['off','Non aggiornare da solo'],['build','Nuove build della stessa versione'],['version','Anche nuove versioni di Minecraft']]),st.auto_update)}<small>${T('Prima di cambiare versione di Minecraft faccio un backup del mondo.')}</small></label>`:''}
@@ -591,7 +599,8 @@ async function settingsView(v,sid){
     <div class="perm-grid">${Object.entries(s.discord_events).map(([k,l])=>`<label class="check"><input type="checkbox" id="de-${k}" ${(st.discord_events||[]).includes(k)?'checked':''}><span>${esc(T(l))}</span></label>`).join('')}</div>
     <button type="button" class="btn wide" id="sdt" style="margin-top:10px">${T('Invia un messaggio di prova')}</button></div>
     <button class="btn pri wide" style="margin-bottom:14px">${I.save}${T('Salva le impostazioni')}</button><div class="meta" style="padding:0 6px 14px">${T('Le modifiche valgono dal prossimo riavvio del server.')}</div></form>
-    ${s.plugins?`<div class="card"><h2>${I.map} ${T('Mappa del mondo')}</h2><p class="meta" style="margin-top:0">${T('Una mappa 3D del mondo con i giocatori in tempo reale, dentro il pannello.')}</p><a class="btn wide" href="#/s/${enc(sid)}/map">${T('Apri la mappa (BlueMap)')}</a></div>`:''}
+    ${s.type==='soulshale'?`<div id="spropCard"></div>`:''}
+    ${s.map_supported?`<div class="card"><h2>${I.map} ${T('Mappa del mondo')}</h2><p class="meta" style="margin-top:0">${T('Una mappa 3D del mondo con i giocatori in tempo reale, dentro il pannello.')}</p><a class="btn wide" href="#/s/${enc(sid)}/map">${T('Apri la mappa (BlueMap)')}</a></div>`:s.type==='soulshale'?`<div class="note">${T('BlueMap su Soulshale richiede un mondo Anvil (.mca). I mondi creati nel formato Soulshale non sono leggibili da BlueMap.')}</div>`:''}
     <div class="card"><h2>${T('Icona del server')}</h2><div class="list-row"><span class="mcicon big" id="icoprev">${s.icon?`<img alt="" src="/api/servers/${enc(sid)}/icon?v=${Date.now()}">`:''}</span><span class="grow sub">${T('Compare nella lista server di Minecraft. Va bene qualsiasi immagine: la ritaglio e la porto a 64×64.')}</span></div>
     <div class="grid2" style="margin-top:10px"><button class="btn" type="button" id="icopick">${T('Scegli immagine')}</button><button class="btn" type="button" id="icodel" ${s.icon?'':'disabled'}>${T('Togli icona')}</button></div></div>
     ${A.me.admin?`<div class="card"><h2>${T('Server di prova')}</h2><p class="meta" style="margin-top:0">${T('Crea una copia completa di questo server (mondo, plugin e impostazioni) su un\'altra porta, per provare plugin e aggiornamenti senza rischiare il mondo vero. Resta spenta finché non la accendi.')}</p><div id="cljob"></div><button class="btn wide" type="button" id="sclone">${T('Crea una copia di prova')}</button></div>`:''}
@@ -599,6 +608,7 @@ async function settingsView(v,sid){
   const syncL=()=>{if(!$('#s-launch'))return;const sc=$('#s-launch').value==='script';$('#s-jar').closest('label').hidden=sc;$('#s-script').closest('label').hidden=!sc};syncL();if($('#s-launch'))$('#s-launch').onchange=syncL;
   const done=draft($('#sf'),'settings.'+sid);
   bindMotd(v);
+  if(s.type==='soulshale')soulPropertiesCard(sid);
   const qrow=(c={label:'',cmd:'',all:false})=>`<div class="qrow"><input type="text" class="ql" maxlength="24" placeholder="${T('Nome, es. Giorno')}" value="${esc(c.label)}">
     <input type="text" class="qc" maxlength="250" placeholder="${T('Comando, es. time set day')}" value="${esc(c.cmd)}" autocapitalize="off" spellcheck="false">
     <label class="check"><input type="checkbox" class="qa" ${c.all?'checked':''}><span>${T('Per tutti')}</span></label><button type="button" class="btn sm" data-qx aria-label="${T('Togli')}">✕</button></div>`;
@@ -625,6 +635,19 @@ async function settingsView(v,sid){
     <div class="grid2"><button class="btn" data-close>${T('Annulla')}</button><button class="btn bad" id="dok">${T('Elimina')}</button></div>`,el=>{
     el.querySelector('#dok').onclick=()=>{if(el.querySelector('#dname').value.trim()!==s.name)return toast(T('Il nome non corrisponde'));
       act(`/api/servers/${enc(sid)}/delete`,{delete_files:el.querySelector('#dfiles').checked},T('Server eliminato')).then(()=>{closeSheet();location.hash='#/'})}});
+}
+
+function soulPropertiesCard(sid){
+  const box=$('#spropCard');if(!box)return;
+  const base=`/api/servers/${enc(sid)}/soul-properties`;
+  api(base).then(r=>{
+    box.innerHTML=`<div class="card"><h2>${T('Tutte le impostazioni di server.properties')}</h2><p class="meta">${T('Elenco dinamico di tutte le chiavi Vanilla/Soulshale presenti nel file, comprese quelle non mostrate nei controlli rapidi qui sopra. Per modificarle il server deve essere spento.')}</p><label class="f"><span>${T('Filtra')}</span><input id="spq" type="search" placeholder="${T('Cerca un nome o un valore')}"></label><div id="sprows"></div></div>`;
+    const paint=()=>{const q=$('#spq').value.trim().toLowerCase(),rows=r.properties.filter(p=>(p.key+' '+p.value).toLowerCase().includes(q));
+      $('#sprows').innerHTML=rows.length?rows.map((p,i)=>`<div class="list-row soulprop"><span class="grow"><b><code>${esc(p.key)}</code></b><input data-spval="${i}" value="${esc(p.value)}" ${r.running||p.secret?'disabled':''} aria-label="${esc(p.key)}"></span><button class="btn sm" data-spsave="${i}" ${r.running||p.secret?'disabled':''}>${T('Salva')}</button></div>`).join(''):`<div class="empty">${T('Nessuna impostazione corrisponde')}</div>`;
+      $$('[data-spsave]',box).forEach(b=>b.onclick=()=>{const p=rows[+b.dataset.spsave],input=box.querySelector(`[data-spval="${b.dataset.spsave}"]`);act(base,{key:p.key,value:input.value},T('Impostazione salvata')).then(soulPropertiesCard.bind(null,sid))});
+    };$('#spq').oninput=paint;paint();
+    if(r.running)$('#sprows').insertAdjacentHTML('beforeend',`<div class="note">${T('Spegni il server per modificare server.properties.')}</div>`);
+  }).catch(e=>box.innerHTML=`<div class="card empty">${esc(e.message)}</div>`);
 }
 
 /* migrazione verso un altro tipo di server */
@@ -694,6 +717,17 @@ function pluginsView(v,sid){
   v.innerHTML=`<div id="jobs"></div><div class="card"><h2>${T('Installati')}</h2><div id="plist"><div class="empty"><span class="spin"></span> ${T('Controllo su Modrinth…')}</div></div></div>
     <div class="card"><h2>${T('Aggiungi')}</h2><form class="field" id="psf"><input type="search" id="psq" placeholder="${esc(T('Cerca su Modrinth'))}" autocapitalize="off" autocomplete="off"><button class="btn pri">${T('Cerca')}</button></form>
     <label class="check" style="margin:10px 0 0"><input type="checkbox" id="psall"><span>${T('Mostra anche quelli non dichiarati per la {0}',esc(A.srv.version))}</span></label><div id="pres"></div></div>`;
+  if(A.srv.type==='soulshale'){
+    v.insertAdjacentHTML('afterbegin',`<div class="card"><h2>${T('Plugin Soulshale')}</h2><p class="meta" style="margin-top:0">${T('Gestisce plugin nativi .soul, cartelle native e WebAssembly .wasm. Per aggiungerli usa il catalogo ufficiale o carica il file dalla pagina File. Le autorizzazioni WASM sono in plugins/wasm/permissions.toml.')}</p><div id="soulplist"><div class="empty"><span class="spin"></span></div></div><div class="grid2" style="margin-top:10px"><a class="btn" href="https://soulshale.org/plugins" target="_blank" rel="noopener">${T('Catalogo Soulshale')}</a><a class="btn" href="#/s/${enc(sid)}/files">${T('Gestisci file e permessi')}</a></div></div><div class="note">${T('I plugin Java Bukkit/Paper usano Open Bukkit Layer (beta): non tutti sono compatibili. Il negozio Modrinth qui sotto gestisce questi .jar.')}</div>`);
+    const native=()=>api(`/api/servers/${enc(sid)}/soul-plugins`).then(r=>{
+      const box=$('#soulplist');if(!box)return;
+      box.innerHTML=r.plugins.length?r.plugins.map(p=>`<div class="list-row">${p.kind==='wasm'?I.box:I.puzzle}<span class="grow"><b>${esc(p.meta.name||p.meta.id||p.file)}</b><span class="sub">${p.kind==='wasm'?'WASM':'Nativo'}${p.meta.version?' · '+esc(p.meta.version):''}${p.meta.api?' · API '+esc(p.meta.api):''} · ${fmtB(p.size)}</span></span><span class="tag ${p.enabled?'':'up'}">${p.enabled?T('ATTIVO'):T('SPENTO')}</span><button class="btn sm" data-soulplug="${esc(p.file)}" ${r.running?'disabled':''}>${p.enabled?T('Disattiva'):T('Attiva')}</button></div>`).join(''):`<div class="empty">${T('Nessun plugin nativo o WASM installato')}</div>`;
+      $$('[data-soulplug]',box).forEach(b=>b.onclick=()=>confirm2(T('Cambiare stato al plugin?'),T('La modifica entra in vigore al prossimo avvio del server.'),T('Continua'),'pri',()=>act(`/api/servers/${enc(sid)}/soul-plugins`,{file:b.dataset.soulplug},T('Stato del plugin aggiornato')).then(native)));
+      if(r.running)box.insertAdjacentHTML('beforeend',`<p class="meta">${T('Spegni il server per attivare o disattivare un plugin nativo o WASM.')}</p>`);
+      if(r.permissions)box.insertAdjacentHTML('beforeend',`<div class="note">${T('Trovato permissions.toml: controlla da File i diritti concessi ai plugin WASM.')}</div>`);
+    }).catch(e=>{const box=$('#soulplist');if(box)box.innerHTML=`<div class="empty">${esc(e.message)}</div>`});
+    native();
+  }
   const running=()=>['online','starting'].includes(A.srv.state);
   const after=r=>{showJobs();waitJob(r.job,()=>loadSrv(sid).then(load))};
   const load=()=>api(base).then(r=>{const ups=r.plugins.filter(p=>p.latest&&p.enabled&&!p.pending);
@@ -723,6 +757,31 @@ function pluginsView(v,sid){
   $('#psf').onsubmit=e=>{e.preventDefault();search()};$('#psall').onchange=search;
   const showJobs=()=>loadSrv(sid).then(s=>{const j=$('#jobs');j&&(j.innerHTML=jobsCard(s.jobs))}).catch(()=>{});
   load();search();every(showJobs,2000);
+}
+
+/* Tutte le impostazioni Soulshale, validate dal comando ufficiale del server. */
+function soulSettingsView(v,sid){
+  const B=srvBase(sid)+'/soul-settings';
+  const groups=['profile','performance','storage','backup','watchdog','network','exploits','movement','hunger','anticheat','attributes','security','commands','chat','writing','admin','restart','updates','pregen','proxy','bedrock','multiversion','plugins','tunnel','debug','worlds','generation','logging'];
+  const draw=(r,query={})=>{
+    v.innerHTML=`<div class="card"><h2>${T('Tutte le impostazioni Soulshale')}</h2><p class="meta">${T('Questa schermata usa il comando di configurazione di Soulshale: mostra chiavi, descrizioni, valori ammessi e se serve riavviare. Comprende ogni chiave della versione installata, anche quelle aggiunte dopo l’aggiornamento del pannello.')}</p>
+      <form id="ssf"><label class="f"><span>${T('Cerca per nome o descrizione')}</span><input id="ssq" maxlength="80" value="${esc(query.q||'')}" placeholder="${T('es. chunks, backup, bedrock, spawn')}"></label><button class="btn pri wide">${I.file}${T('Cerca impostazioni')}</button></form>
+      <div class="perm-grid" style="margin-top:12px">${groups.map(g=>`<button class="btn sm" type="button" data-ssgroup="${g}">${T(g)}</button>`).join('')}</div>
+      <label class="f"><span>${T('Chiave completa')}</span><input id="ssk" value="${esc(query.key||'')}" placeholder="performance.chunks.max-jobs" autocapitalize="off"></label>
+      <div class="grid2"><button class="btn" type="button" id="ssget">${T('Leggi valore e descrizione')}</button><button class="btn" type="button" id="ssreset">${T('Ripristina valore del profilo')}</button></div>
+      <label class="f"><span>${T('Nuovo valore (come nel TOML)')}</span><input id="ssval" placeholder="true, 64, \"auto\" o [\"uno\", \"due\"]"></label><button class="btn pri wide" type="button" id="ssset">${I.save}${T('Applica impostazione')}</button>
+      <pre class="console" id="ssout" style="white-space:pre-wrap;max-height:45vh;overflow:auto;margin-top:12px">${esc(r.text||'')}</pre>
+      ${!r.running?`<div class="note">${T('Il server è spento. Accendilo per cercare tutte le chiavi e usare la validazione nativa; puoi aprire soulshale.toml nel gestore file per editarlo a mano.')}</div><a class="btn wide" href="#/s/${enc(sid)}/files">${T('Apri file Soulshale')}</a>`:''}
+      <p class="meta"><a href="https://docs.soulshale.org/configuration/overview" target="_blank" rel="noopener">${T('Documentazione completa Soulshale')}</a></p></div>`;
+    $('#ssf').onsubmit=e=>{e.preventDefault();run({q:$('#ssq').value.trim()})};
+    $$('[data-ssgroup]',v).forEach(b=>b.onclick=()=>{$('#ssq').value=b.dataset.ssgroup;run({q:b.dataset.ssgroup})});
+    $('#ssget').onclick=()=>run({key:$('#ssk').value.trim()});
+    $('#ssreset').onclick=()=>mutate('reset');
+    $('#ssset').onclick=()=>mutate('set');
+  };
+  const run=q=>api(B+(q.key?'?key='+enc(q.key):q.q?'?q='+enc(q.q):'')).then(r=>draw(r,q)).catch(e=>toast(e.message));
+  const mutate=action=>{const key=$('#ssk').value.trim(),value=$('#ssval').value.trim();if(!key)return toast(T('Scrivi la chiave completa dell’impostazione'));confirm2(T(action==='set'?'Applicare il nuovo valore?':'Ripristinare il valore del profilo?'),T('Soulshale valida il valore. Le sue istruzioni dicono se la modifica si applica subito o richiede un riavvio.'),T('Continua'),'pri',()=>act(B,{action,key,value},T('Impostazione inviata a Soulshale')).then(r=>draw({running:true,text:r.text,key},{key})).catch(e=>toast(e.message)))};
+  run({});
 }
 
 /* diagnosi dei crash */
@@ -1015,7 +1074,17 @@ const jobsBox=(kinds)=>every(()=>api('/api/jobs').then(r=>{const j=$('#jobs');j&
 /* ---------- Bedrock (Geyser + Floodgate) ---------- */
 function bedrockView(v,sid){
   const load=()=>api(srvBase(sid)+'/bedrock').then(b=>{
-    if(!b.supported){v.innerHTML=`<div class="card empty">${T('Bedrock funziona con server Paper, Purpur e Fabric.')}</div>`;return}
+    if(!b.supported){v.innerHTML=`<div class="card empty">${T('Bedrock non è supportato da questo tipo di server.')}</div>`;return}
+    if(b.native){
+      v.innerHTML=`<div class="card"><h2>${T('Giocatori Bedrock')}</h2><p class="meta">${T('Soulshale include Bedrock nativamente: non servono Geyser o Floodgate. L’accesso richiede un account Microsoft/Xbox.')}</p>
+        <div class="list-row"><span class="chk ${b.ready?'ok':''}">${b.ready?'✓':'1'}</span><span class="grow"><b>${T('Bedrock nativo')}</b><span class="sub">${b.ready?T('Attivo'):T('Spento')} · ${T('porta {0} UDP e TCP',b.port)}</span></span></div>
+        <div class="list-row"><span class="chk">2</span><span class="grow"><b>${T('Apri la porta sul router')}</b><span class="sub">${T('Inoltra la porta {0} sia UDP sia TCP alla PS4.',b.port)}</span></span></div>
+        <button class="btn pri wide" id="bc" style="margin-top:12px">${I.gear}${T(b.ready?'Riapplica configurazione':'Attiva Bedrock')}</button>
+        ${b.ready&&b.running?`<div class="note">${T('Riavvia Soulshale per applicare la modifica.')}</div>`:''}</div>
+        <div class="card"><h2>${T('Come entrano gli amici')}</h2><div class="meta">${T('Su telefono, tablet e Windows Bedrock: aggiungi un server con indirizzo e porta {0}.',b.port)}<br>${T('Su Xbox, Switch e PlayStation serve LAN Games sulla stessa rete; l’inoltro Internet non basta.')}</div></div>`;
+      $('#bc').onclick=()=>act(srvBase(sid)+'/bedrock',{action:'configure'},T('Bedrock nativo attivato')).then(load);
+      return;
+    }
     const step=(n,ok,t,d)=>`<div class="list-row"><span class="chk ${ok?'ok':''}">${ok?'✓':n}</span><span class="grow"><b>${T(t)}</b><span class="sub">${d}</span></span></div>`;
     v.innerHTML=`<div id="jobs"></div><div class="card"><h2>${T('Giocatori Bedrock')}</h2>
       <p class="meta" style="margin-top:0">${T('Con Geyser e Floodgate entrano anche gli amici con Minecraft Bedrock: telefono, tablet, Xbox, Switch e PlayStation, senza account Java.')}</p>
@@ -1036,6 +1105,17 @@ function bedrockView(v,sid){
 /* ---------- Ottimizza per PS4 ---------- */
 function optimizeView(v,sid){
   const paint=r=>{
+    if(r.native){
+      v.innerHTML=`<div class="card"><h2>${T('Ottimizza il server')}</h2><p class="meta">${T('Soulshale usa profili e impostazioni native. Puoi cambiare profilo qui o aprire la schermata completa per cercare e modificare ogni parametro.')}</p><a class="btn wide" href="#/s/${enc(sid)}/soul-settings">${I.gear}${T('Tutte le impostazioni Soulshale')}</a>
+        ${r.done?`<div class="note">${I.check} ${esc(r.done.map(T).join(' · '))}</div>`:''}
+        <label class="f"><span>${T('Profilo Soulshale')}</span><select id="oprof">${r.profiles.map(p=>`<option value="${esc(p.id)}" ${p.id===r.profile?'selected':''}>${esc(T(p.title))}</option>`).join('')}</select></label>
+        <div class="meta">${T('Balanced è il profilo predefinito. Performance riduce altro carico; Spigot privilegia compatibilità; Crowd è pensato per molti giocatori vicini. Le differenze di gioco dipendono dal profilo.')}</div>
+        <button class="btn pri wide" id="oa" style="margin-top:10px">${I.check}${T('Salva profilo')}</button>
+        ${r.undo?`<button class="btn wide" id="ou" style="margin-top:10px">${I.restart}${T("Annulla l'ultima ottimizzazione")}</button>`:''}</div>`;
+      $('#oa').onclick=()=>act(srvBase(sid)+'/optimize',{profile:$('#oprof').value},T('Profilo salvato: riavvia Soulshale')).then(paint);
+      const u=$('#ou');u&&(u.onclick=()=>confirm2(T('Annullare?'),T('Rimetto il file soulshale.toml com’era prima.'),T('Annulla'),'pri',()=>act(srvBase(sid)+'/optimize',{action:'undo'}).then(paint)));
+      return;
+    }
     v.innerHTML=`<div class="card"><h2>${T('Ottimizza il server')}</h2><p class="meta" style="margin-top:0">${T('Le stesse ottimizzazioni che abbiamo fatto a mano sulla PS4: meno lag dei mob, redstone più leggera, Java senza scatti. Scegli cosa applicare: prima faccio una copia, e puoi annullare.')}</p>
       ${r.done?`<div class="note">${I.check} ${esc(r.done.map(T).join(' · '))}</div>`:''}
       ${!r.supported_yaml?`<div class="note">${T('Per questo tipo di server posso ottimizzare solo Java e memoria.')}</div>`:''}
@@ -1067,20 +1147,21 @@ function snapshotsView(v,sid){
 /* ---------- mondi ---------- */
 function worldsView(v,sid){
   const B=srvBase(sid)+'/worlds';
+  const soul=A.srv.type==='soulshale';
   const load=()=>api(B).then(r=>{
-    v.innerHTML=`<div id="jobs"></div><div class="card"><h2>${T('Mondi')}</h2>${r.worlds.map(w=>`<button class="list-row" data-w="${esc(w.name)}">${I.map}<span class="grow"><b>${esc(w.name)}</b><span class="sub">${w.missing?T('si crea al prossimo avvio'):fmtB(w.size)+(w.dims.length?' · '+T('con Nether e End'):'')}</span></span>${w.current?`<span class="tag">${T('attivo')}</span>`:''}</button>`).join('')}
-      <div class="grid2" style="margin-top:12px"><button class="btn" id="wnew">${I.plus}${T('Mondo nuovo')}</button><label class="btn">${I.up}${T('Carica uno zip')}<input type="file" id="wup" accept=".zip" hidden></label></div>
-      <div id="wupl"></div><p class="meta">${T('Il cambio di mondo vale dal prossimo riavvio. Il mondo vecchio resta salvato: puoi tornarci quando vuoi.')}</p></div>`;
+    v.innerHTML=`<div id="jobs"></div><div class="card"><h2>${T('Mondi')}</h2>${soul?`<p class="meta">${T('Soulshale carica i mondi extra insieme al principale: si configurano in soulshale.toml e non sostituiscono il mondo attivo.')}</p>`:''}${r.worlds.map(w=>`<button class="list-row" data-w="${esc(w.name)}">${I.map}<span class="grow"><b>${esc(w.name)}</b><span class="sub">${w.extra?T('Mondo extra · {0} · generatore {1}',w.environment,w.generator):w.missing?T('si crea al prossimo avvio'):fmtB(w.size)+(w.dims.length?' · '+T('con Nether e End'):'')}</span></span>${w.current?`<span class="tag">${T('attivo')}</span>`:''}</button>`).join('')}
+      <div class="grid2" style="margin-top:12px"><button class="btn" id="wnew">${I.plus}${T(soul?'Mondo extra':'Mondo nuovo')}</button><label class="btn">${I.up}${T('Carica uno zip')}<input type="file" id="wup" accept=".zip" hidden></label></div>
+      <div id="wupl"></div><p class="meta">${T(soul?'Il nuovo mondo extra viene caricato al prossimo riavvio.':'Il cambio di mondo vale dal prossimo riavvio. Il mondo vecchio resta salvato: puoi tornarci quando vuoi.')}</p></div>`;
     $('#wnew').onclick=()=>sheet(`<h3>${T('Mondo nuovo')}</h3><form id="wnf"><label class="f"><span>${T('Nome della cartella')}</span><input type="text" id="wnn" placeholder="mondo_nuovo" autocapitalize="off" required></label>
-      <label class="f"><span>${T('Seed (facoltativo)')}</span><input type="text" id="wns" autocapitalize="off"></label><div class="grid2"><button type="button" class="btn" data-close>${T('Annulla')}</button><button class="btn pri">${T('Crea')}</button></div></form>`,el=>{
-      el.querySelector('#wnf').onsubmit=e=>{e.preventDefault();act(B,{action:'new',name:el.querySelector('#wnn').value.trim(),seed:el.querySelector('#wns').value.trim()},T('Fatto: riavvia il server per generarlo')).then(()=>{closeSheet();load()})}});
+      <label class="f"><span>${T('Seed (facoltativo)')}</span><input type="text" id="wns" autocapitalize="off"></label>${soul?`<div class="grid2"><label class="f"><span>${T('Ambiente')}</span><select id="we"><option value="normal">${T('Normale')}</option><option value="nether">Nether</option><option value="the_end">End</option></select></label><label class="f"><span>${T('Generatore')}</span><select id="wg"><option>normal</option><option>flat</option><option>void</option><option>amplified</option><option>large_biomes</option></select></label></div><label class="check"><input type="checkbox" id="ws" checked><span>${T('Genera strutture')}</span></label>`:''}<div class="grid2"><button type="button" class="btn" data-close>${T('Annulla')}</button><button class="btn pri">${T('Crea')}</button></div></form>`,el=>{
+      el.querySelector('#wnf').onsubmit=e=>{e.preventDefault();const body={action:soul?'extra-new':'new',name:el.querySelector('#wnn').value.trim(),seed:el.querySelector('#wns').value.trim()};if(soul){body.environment=el.querySelector('#we').value;body.generator=el.querySelector('#wg').value;body.structures=el.querySelector('#ws').checked}act(B,body,T('Fatto: riavvia il server per generarlo')).then(()=>{closeSheet();load()})}});
     $('#wup').onchange=e=>{const f=e.target.files[0];if(!f)return;const box=$('#wupl'),name=f.name.replace(/\.zip$/i,'').replace(/[^\w-]/g,'_').slice(0,40)||'mondo';
       const x=new XMLHttpRequest();x.open('POST',`${srvBase(sid)}/files/upload?path=&name=${enc('.astral-'+f.name.replace(/[^\w.-]/g,'_'))}`);x.setRequestHeader('X-Astral','1');
       x.upload.onprogress=ev=>{if(ev.total)box.innerHTML=meter(T('Carico {0}',f.name),100*ev.loaded/ev.total,Math.round(100*ev.loaded/ev.total)+'%')};
       x.onload=()=>{box.innerHTML='';if(x.status!==200)return toast(T('Caricamento non riuscito'));
         act(B,{action:'import',zip:'.astral-'+f.name.replace(/[^\w.-]/g,'_'),name}).then(r=>waitJob(r.job,load))};
       x.onerror=()=>{box.innerHTML='';toast(T('Caricamento interrotto'))};x.send(f)};
-    $$('[data-w]',v).forEach(b=>b.onclick=()=>{const w=r.worlds.find(x=>x.name===b.dataset.w);
+    $$('[data-w]',v).forEach(b=>b.onclick=()=>{const w=r.worlds.find(x=>x.name===b.dataset.w);if(w.extra){sheet(`<h3>${esc(w.name)}</h3><p>${T('Mondo extra Soulshale: {0}, generatore {1}. È caricato insieme al mondo principale.',w.environment,w.generator)}</p><div class="grid2"><button class="btn" id="wex">${I.down}${T('Scarica come zip')}</button><button class="btn bad" id="wdel">${T('Rimuovi mondo extra')}</button></div><button class="btn wide" data-close style="margin-top:10px">${T('Chiudi')}</button>`,el=>{el.querySelector('#wex').onclick=()=>{closeSheet();act(B,{action:'export',name:w.name}).then(x=>waitJob(x.job,j=>{location.href=`${B}/download?f=${enc(j.result)}`}))};el.querySelector('#wdel').onclick=()=>confirm2(T('Rimuovere il mondo {0}?',w.name),T('Elimino i dati del mondo extra e la sua sezione da soulshale.toml. Soulshale deve essere spento.'),T('Rimuovi'),'bad',()=>act(B,{action:'delete',name:w.name},T('Mondo rimosso')).then(()=>{closeSheet();load()}))});return}
       sheet(`<h3>${esc(w.name)}</h3><p>${w.current?T('È il mondo attivo.'):T('Salvato, non attivo.')}</p><div style="display:grid;gap:10px">
         ${w.current?'':`<button class="btn pri" id="wsw">${T('Usa questo mondo')}</button>`}
         ${w.missing?'':`<button class="btn" id="wex">${I.down}${T('Scarica come zip')}</button>`}
@@ -1158,7 +1239,7 @@ function networkView(v,sid){
   api(B).then(r=>{let order=[...r.order];
     const paint=()=>{const rows=[...order.map(id=>r.backends.find(b=>b.id===id)).filter(Boolean),...r.backends.filter(b=>!order.includes(b.id))];
       v.innerHTML=`<div class="card"><h2>${T('Rete di server')}</h2><p class="meta" style="margin-top:0">${T('Gli amici entrano da questo proxy (porta {0}) e con /server passano da un mondo all\'altro. Il primo della lista è quello dove arrivano.',r.port)}</p>
-        ${rows.map(b=>`<div class="list-row">${I.box}<span class="grow"><b>${esc(b.name)}</b><span class="sub">/server ${esc(b.short)} · ${esc(typeName(b.type))} · ${T('porta {0}',b.port)}${b.same_port?' · '+T('stessa porta del proxy!'):''}${b.supported?'':' · '+T('serve Paper o Purpur')}</span></span>
+        ${rows.map(b=>`<div class="list-row">${I.box}<span class="grow"><b>${esc(b.name)}</b><span class="sub">/server ${esc(b.short)} · ${esc(typeName(b.type))} · ${T('porta {0}',b.port)}${b.same_port?' · '+T('stessa porta del proxy!'):''}${b.supported?'':' · '+T('serve Paper, Purpur o Soulshale')}</span></span>
           ${order.includes(b.id)&&order.indexOf(b.id)>0?`<button class="btn sm" data-up="${esc(b.id)}" aria-label="${T('Su')}">▲</button>`:''}
           <label class="switch"><input type="checkbox" data-bk="${esc(b.id)}" ${order.includes(b.id)?'checked':''} ${b.supported?'':'disabled'}><i></i></label></div>`).join('')||`<div class="empty">${T('Crea prima almeno un server Paper')}</div>`}
         <label class="check" style="margin-top:10px"><input type="checkbox" id="non" ${r.online?'checked':''}><span>${T('Solo account originali (online mode)')}<small>${T('Lascialo spento se ci sono amici con account non originali')}</small></span></label>

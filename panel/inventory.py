@@ -21,7 +21,7 @@ EQUIP = {"head": 103, "chest": 102, "legs": 101, "feet": 100, "offhand": -106}
 def _path(s, u):
     if not UUID_RE.match(u):
         raise ValueError("Giocatore non valido")
-    return os.path.join(world.level_dir(s), "playerdata", u + ".dat")
+    return os.path.join(world.playerdata_dir(s), u + ".dat")
 
 
 def _name(s, u):

@@ -6,6 +6,7 @@ import subprocess
 
 import optimize
 import servers
+import soulcfg
 import store
 import updates
 
@@ -35,6 +36,14 @@ def _jar(s, word):
 
 
 def status(s):
+    if s["type"] == "soulshale":
+        _, text = soulcfg.read(s)
+        enabled = bool(soulcfg.get(text, "enabled", "bedrock", False))
+        port = int(soulcfg.get(text, "port", "bedrock", bedrock_port(s)) or bedrock_port(s))
+        return {"supported": True, "native": True, "geyser": None, "floodgate": None,
+                "config": bool(text), "current": {"enabled": enabled, "port": port,
+                                                    "auth": "Xbox" if soulcfg.get(text, "online-mode", "bedrock", True) else "offline"},
+                "port": port, "ready": enabled, "running": updates.running(s)}
     cfg = _cfg(s)
     cur = {}
     if cfg:
@@ -42,7 +51,7 @@ def status(s):
             t = f.read()
         cur = {"port": optimize.yaml_get(t, ["bedrock", "port"]), "auth": optimize.yaml_get(t, ["remote", "auth-type"]) or optimize.yaml_get(t, ["java", "auth-type"])}
     port = bedrock_port(s)
-    return {"supported": s["type"] in ("paper", "purpur", "fabric"), "geyser": _jar(s, "geyser"),
+    return {"supported": s["type"] in ("paper", "purpur", "fabric"), "native": False, "geyser": _jar(s, "geyser"),
             "floodgate": _jar(s, "floodgate"), "config": bool(cfg), "current": cur, "port": port,
             "ready": bool(cfg) and str(cur.get("port")) == str(port) and cur.get("auth") == "floodgate",
             "running": updates.running(s)}
@@ -68,6 +77,11 @@ def _floodgate_spigot(job, s):
 
 def install(job, sid):
     s = servers.get(sid)
+    if s["type"] == "soulshale":
+        configure(s, enabled=True)
+        open_port(bedrock_port(s), tcp=True)
+        job.step(100, "Bedrock nativo attivato: riavvia Soulshale e apri la porta UDP/TCP sul router")
+        return
     if s["type"] not in ("paper", "purpur", "fabric"):
         raise ValueError("Bedrock funziona con Paper, Purpur e Fabric")
     todo = [p for p in ("geyser", "floodgate") if not _jar(s, p)]
@@ -83,7 +97,11 @@ def install(job, sid):
              if not _cfg(s) else "Installati: tocca «Configura adesso» e riavvia")
 
 
-def configure(s):
+def configure(s, enabled=True):
+    if s["type"] == "soulshale":
+        soulcfg.write(s, {"bedrock": {"enabled": bool(enabled), "port": bedrock_port(s), "online-mode": True}})
+        open_port(bedrock_port(s), tcp=True)
+        return
     cfg = _cfg(s)
     if not cfg:
         raise ValueError("Il file di Geyser non c'è ancora: accendi il server una volta dopo l'installazione")
@@ -105,12 +123,14 @@ def configure(s):
     create.chown_tree(os.path.dirname(cfg), s["user"])
 
 
-def open_port(port):
+def open_port(port, tcp=False):
     """Apre la porta UDP nel firewall della macchina, se c'è ufw attivo."""
     if store.DEMO or not shutil.which("ufw"):
         return
     try:
         if "Status: active" in subprocess.run(["ufw", "status"], capture_output=True, text=True, timeout=20).stdout:
             subprocess.run(["ufw", "allow", f"{port}/udp"], capture_output=True, timeout=20)
+            if tcp:
+                subprocess.run(["ufw", "allow", f"{port}/tcp"], capture_output=True, timeout=20)
     except (OSError, subprocess.SubprocessError):
         pass

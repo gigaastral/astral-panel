@@ -22,6 +22,17 @@ def level_dir(s):
     return os.path.join(s["dir"], name if "/" not in name and ".." not in name else "world")
 
 
+def playerdata_dir(s):
+    """Soulshale keeps the same Vanilla NBT under world/players/data instead of playerdata/."""
+    lv = level_dir(s)
+    return os.path.join(lv, "players", "data") if s.get("type") == "soulshale" else os.path.join(lv, "playerdata")
+
+
+def stats_dir(s):
+    lv = level_dir(s)
+    return os.path.join(lv, "players", "stats") if s.get("type") == "soulshale" else os.path.join(lv, "stats")
+
+
 def offline_uuid(name):
     """L'UUID che Minecraft dà a un giocatore in offline mode (come fa AstralOfflineUUID)."""
     h = bytearray(hashlib.md5(("OfflinePlayer:" + name).encode()).digest())
@@ -64,7 +75,7 @@ def known_players(s):
     """Tutti i giocatori che sono entrati almeno una volta, con ultimo accesso e statistiche."""
     lv = level_dir(s)
     names = usercache(s)
-    sdir, pdir = os.path.join(lv, "stats"), os.path.join(lv, "playerdata")
+    sdir, pdir = stats_dir(s), playerdata_dir(s)
     key = (s["id"], _mtime(sdir), _mtime(pdir), _mtime(os.path.join(s["dir"], "usercache.json")))
     if _CACHE.get(s["id"], (None,))[0] == key:
         return _CACHE[s["id"]][1]

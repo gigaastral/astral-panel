@@ -129,7 +129,10 @@ def plan(s, kind, version):
     # plugin, mod e configurazioni
     has_plugins = os.path.isdir(os.path.join(d, "plugins"))
     has_mods = os.path.isdir(os.path.join(d, "mods"))
-    if dst_fam == "bukkit" and src_fam == "bukkit":
+    if kind == "soulshale" and src_fam == "bukkit":
+        cp.append("Plugin Java e configurazioni: verranno avviati tramite Open Bukkit Layer (beta).")
+        wa.append("Open Bukkit Layer è beta: ogni plugin Paper/Spigot può avere funzioni non compatibili; prova la copia prima di spostare i giocatori.")
+    elif dst_fam == "bukkit" and src_fam == "bukkit":
         cp.append("Plugin e configurazioni (plugins, bukkit.yml, spigot.yml, config)")
         wa.append("I plugin si portano così come sono: se cambia la versione di Minecraft, controlla che siano aggiornati.")
     elif dst_fam in ("fabric", "forge", "neoforge") and src_fam == dst_fam:
@@ -150,6 +153,11 @@ def plan(s, kind, version):
             wa.append("Dati dei plugin (economia, protezioni, case…) non migrano: sul nuovo server ripartono da zero.")
     if kind == "soulshale":
         wa.append("I mondi vengono creati in formato Anvil, così gli strumenti del pannello continuano a funzionare.")
+    if kind == "soulshale" and src_fam == "bukkit":
+        cp.append("Configurazioni Paper/Spigot/Bukkit: Soulshale importa al primo avvio ogni impostazione con un equivalente nativo.")
+        wa.append("Nel log del primo avvio Soulshale elenca le impostazioni Paper senza equivalente e i valori che non può importare.")
+    if kind == "soulshale":
+        wa.append("Il mondo Paper esistente mantiene il suo formato; i mondi nuovi seguono storage.world-format in soulshale.toml.")
     out["ok"] = not bl
     return out
 
@@ -275,10 +283,33 @@ def run(job, sid, user, kind, version, name="", mem="", start=False):
         for f in BUKKIT_FILES:
             if os.path.isfile(os.path.join(d, f)):
                 _copy(os.path.join(d, f), os.path.join(nd, f))
+    elif kind == "soulshale" and src_fam == "bukkit":
+        if os.path.isdir(os.path.join(d, "plugins")):
+            _tree(os.path.join(d, "plugins"), os.path.join(nd, "plugins"), (), tick)
     elif dst_fam in ("fabric", "forge", "neoforge") and src_fam == dst_fam:
         for x in MOD_DIRS:
             if os.path.isdir(os.path.join(d, x)):
                 _tree(os.path.join(d, x), os.path.join(nd, x), (), tick)
+
+    # Soulshale imports equivalent Paper settings only on its first start in a
+    # Bukkit/Paper folder. create() writes an initial TOML, so remove that file
+    # in this migration and carry over only the server configuration sources.
+    if kind == "soulshale" and src_fam == "bukkit":
+        try:
+            os.remove(os.path.join(nd, "soulshale.toml"))
+        except FileNotFoundError:
+            pass
+        for f in BUKKIT_FILES:
+            src = os.path.join(d, f)
+            if os.path.isfile(src):
+                _copy(src, os.path.join(nd, f))
+        cfg = os.path.join(d, "config")
+        if os.path.isdir(cfg):
+            for f in os.listdir(cfg):
+                if f.startswith("paper-") and f.endswith(".yml"):
+                    src = os.path.join(cfg, f)
+                    if os.path.isfile(src):
+                        _copy(src, os.path.join(nd, "config", f))
 
     # il nuovo server resta spento e con un nome che dice da dove viene
     job.step(94, "Rifinisco…")
