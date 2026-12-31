@@ -138,18 +138,47 @@ class Handler(BaseHTTPRequestHandler):
 
     def send_file(self, p, name):
         size = os.path.getsize(p)
-        self.send_response(200)
+        start, end, code = 0, size - 1, 200
+        rh = self.headers.get("Range", "")
+        if rh:
+            m = re.fullmatch(r"bytes=(\d*)-(\d*)", rh.strip())
+            if not m or (not m.group(1) and not m.group(2)):
+                self.reply(416, {"error": "Intervallo non valido"}, headers={"Content-Range": f"bytes */{size}"})
+                return
+            a, z = m.groups()
+            if not a:
+                count = int(z)
+                if count <= 0:
+                    self.reply(416, {"error": "Intervallo non valido"}, headers={"Content-Range": f"bytes */{size}"})
+                    return
+                start = max(0, size - count)
+            else:
+                start = int(a)
+                end = int(z) if z else size - 1
+            if start >= size or end < start:
+                self.reply(416, {"error": "Intervallo fuori dal file"}, headers={"Content-Range": f"bytes */{size}"})
+                return
+            end = min(end, size - 1)
+            code = 206
+        length = max(0, end - start + 1)
+        self.send_response(code)
         self.send_header("Content-Type", "application/octet-stream")
-        self.send_header("Content-Length", str(size))
+        self.send_header("Accept-Ranges", "bytes")
+        self.send_header("Content-Length", str(length))
+        if code == 206:
+            self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
         self.send_header("Content-Disposition", "attachment; filename*=UTF-8''" + urllib.parse.quote(name))
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
         with open(p, "rb") as f:
-            while True:
-                chunk = f.read(512 * 1024)
+            f.seek(start)
+            left = length
+            while left:
+                chunk = f.read(min(1024 * 1024, left))
                 if not chunk:
                     break
                 self.wfile.write(chunk)
+                left -= len(chunk)
 
     def stream_console(self, s, offset):
         """Console dal vivo (Server-Sent Events): il pannello manda le righe appena arrivano."""
